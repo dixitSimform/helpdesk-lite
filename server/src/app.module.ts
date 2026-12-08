@@ -1,8 +1,26 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from './common/config/validate-env.js';
+import { DevDelayMiddleware } from './common/middleware/dev-delay.middleware.js';
+import { SimulateErrorMiddleware } from './common/middleware/simulate-error.middleware.js';
+import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 // Nest – root module: it imports one module per resource (tickets, auth, …) as later steps add them
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    // Nest – ConfigModule: loads server/.env into process.env and validates it at startup; isGlobal avoids re-importing it
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    PrismaModule,
+    HealthModule,
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  // Nest – middleware registration: the dev helpers are only attached outside production
+  configure(consumer: MiddlewareConsumer) {
+    if (process.env.NODE_ENV !== 'production') {
+      // Order matters: the delay runs first, so a simulated error is slow too
+      consumer.apply(DevDelayMiddleware, SimulateErrorMiddleware).forRoutes('*path');
+    }
+  }
+}

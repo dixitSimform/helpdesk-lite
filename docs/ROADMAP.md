@@ -12,7 +12,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 |---|---|---|---|
 | 1 | Monorepo scaffold: client, server, root scripts | 4, 21, 24 | Done |
 | 2 | Database: Prisma schema, migration & seed | Backend | Done |
-| 3 | API foundations: validation, errors, CORS, Swagger, dev helpers | Backend · 22 | Not started |
+| 3 | API foundations: validation, errors, CORS, Swagger, dev helpers | Backend · 22 | Done |
 | 4 | Authentication & roles | Backend · 22 | Not started |
 | 5 | Tickets API | Backend · 22 | Not started |
 | 6 | Customers, agents & comments API | Backend · 22 | Not started |
