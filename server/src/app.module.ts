@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './common/config/validate-env.js';
 import { DevDelayMiddleware } from './common/middleware/dev-delay.middleware.js';
 import { SimulateErrorMiddleware } from './common/middleware/simulate-error.middleware.js';
@@ -12,6 +13,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     // Nest – ConfigModule: loads server/.env into process.env and validates it at startup; isGlobal avoids re-importing it
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
+    AuthModule,
     HealthModule,
   ],
 })
@@ -20,7 +22,9 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     if (process.env.NODE_ENV !== 'production') {
       // Order matters: the delay runs first, so a simulated error is slow too
-      consumer.apply(DevDelayMiddleware, SimulateErrorMiddleware).forRoutes('*path');
+      consumer
+        .apply(DevDelayMiddleware, SimulateErrorMiddleware)
+        .forRoutes('*path');
     }
   }
 }
