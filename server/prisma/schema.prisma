@@ -1,0 +1,87 @@
+// Backend – Prisma schema: the single source of truth for the database tables and their relations
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Backend – Prisma enums: the allowed values are checked by the database layer
+enum Role {
+  agent
+  admin
+}
+
+enum TicketStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum TicketPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum TicketCategory {
+  billing
+  technical
+  account
+  other
+}
+
+model Agent {
+  id           Int       @id @default(autoincrement())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(agent)
+  tickets      Ticket[]
+  comments     Comment[]
+  createdAt    DateTime  @default(now())
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  company   String?
+  tickets   Ticket[]
+  createdAt DateTime @default(now())
+}
+
+model Ticket {
+  id          Int            @id @default(autoincrement())
+  subject     String
+  description String
+  status      TicketStatus   @default(open)
+  priority    TicketPriority @default(medium)
+  category    TicketCategory
+  // Backend – @relation: customerId is a foreign key, so the database rejects a ticket for a customer that doesn't exist
+  customer    Customer       @relation(fields: [customerId], references: [id])
+  customerId  Int
+  agent       Agent?         @relation(fields: [agentId], references: [id])
+  agentId     Int? // null = unassigned
+  dueDate     DateTime?
+  comments    Comment[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  // Backend – onDelete: Cascade removes a ticket's comments when the ticket is deleted
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId  Int
+  author    Agent    @relation(fields: [authorId], references: [id])
+  authorId  Int
+  body      String
+  internal  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
