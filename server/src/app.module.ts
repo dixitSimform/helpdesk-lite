@@ -6,6 +6,7 @@ import { DevDelayMiddleware } from './common/middleware/dev-delay.middleware.js'
 import { SimulateErrorMiddleware } from './common/middleware/simulate-error.middleware.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
 
 // Nest – root module: it imports one module per resource (tickets, auth, …) as later steps add them
 @Module({
@@ -15,6 +16,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AuthModule,
     HealthModule,
+    TicketsModule,
   ],
 })
 export class AppModule implements NestModule {
