@@ -1,7 +1,10 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AgentsModule } from './agents/agents.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CommentsModule } from './comments/comments.module.js';
 import { validateEnv } from './common/config/validate-env.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { DevDelayMiddleware } from './common/middleware/dev-delay.middleware.js';
 import { SimulateErrorMiddleware } from './common/middleware/simulate-error.middleware.js';
 import { HealthModule } from './health/health.module.js';
@@ -17,6 +20,9 @@ import { TicketsModule } from './tickets/tickets.module.js';
     AuthModule,
     HealthModule,
     TicketsModule,
+    AgentsModule,
+    CustomersModule,
+    CommentsModule,
   ],
 })
 export class AppModule implements NestModule {

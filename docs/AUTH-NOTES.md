@@ -55,3 +55,30 @@ GET /api/auth/me                                   → 401 {"statusCode":401,"me
 POST /api/auth/login (wrong password)             → 401 {"statusCode":401,"message":"Invalid email or password"}
 route with @Roles('admin'), signed in as an agent → 403 {"statusCode":403,"message":"You do not have permission to do this"}
 ```
+
+## 4. Endpoints & status codes
+
+Every route needs a valid token (`JwtAuthGuard` is global), except the ones marked `@Public()`. Only one route is admin-only.
+
+| Route | Access | Success | Errors |
+|---|---|---|---|
+| `GET /api/health` | **public** | 200 | 500 (simulated) |
+| `POST /api/auth/register` | **public** | 201 | 400, 409 (email taken) |
+| `POST /api/auth/login` | **public** | 200 | 400, 401 |
+| `GET /api/auth/me` | signed in | 200 | 401 |
+| `GET /api/agents` | signed in | 200 | 401 |
+| `GET /api/customers` | signed in | 200 | 401 |
+| `GET /api/customers/email-availability?email=` | signed in | 200 `{ available }` | 400, 401 |
+| `GET /api/customers/:id` | signed in | 200 | 400, 401, 404 |
+| `POST /api/customers` | signed in | 201 | 400, 401, 409 (email taken) |
+| `GET /api/tickets`, `GET /api/tickets/stats`, `GET /api/tickets/:id` | signed in | 200 | 400, 401, 404 |
+| `POST /api/tickets` | signed in | 201 | 400, 401 |
+| `PUT /api/tickets/:id`, `PATCH /api/tickets/:id` | signed in | 200 | 400, 401, 404 |
+| `DELETE /api/tickets/:id` | **admin only** | 204 | 401, **403** (agent), 404 |
+| `GET /api/tickets/:ticketId/comments` | signed in | 200 | 400, 401, 404 (no such ticket) |
+| `POST /api/tickets/:ticketId/comments` | signed in | 201 | 400, 401, 404 (no such ticket) |
+
+Two things to remember about the new routes:
+
+- **The comment author comes from the token.** `CommentsController.create` passes `@CurrentUser()`'s `sub` to the service. `CreateCommentDto` has no `authorId`, so a body that includes one is rejected with **400** (`property authorId should not exist`).
+- **409 vs 400.** A malformed email is a **400** (the request itself is wrong). A well-formed email that already exists is a **409** (the request is fine, but it clashes with existing data). The customer 409 carries `fieldErrors.email`, like the register 409.
