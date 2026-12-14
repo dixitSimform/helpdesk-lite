@@ -16,7 +16,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 | 4 | Authentication & roles | Backend · 22 | Done |
 | 5 | Tickets API | Backend · 22 | Done |
 | 6 | Customers, agents & comments API | Backend · 22 | Done |
-| 7 | Explore the API: Swagger & REST Client | **22**, 3 | Not started |
+| 7 | Explore the API: Swagger & REST Client | **22**, 3 | Done |
 | 8 | Client types, constants & pure utilities | 1, 2, 4, 5, 6, 7 | Not started |
 | 9 | HTTP client: `request<T>()`, `ApiError`, token & 401 | 3, 6, 7, **22, 23** | Not started |
 | 10 | Service layer & data transformation | 4, **23, 24** | Not started |

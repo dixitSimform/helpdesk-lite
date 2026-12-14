@@ -1,0 +1,189 @@
+# HelpDesk Lite – API requests for the VS Code "REST Client" extension (humao.rest-client)
+# Start the server first (npm run dev), then click "Send Request" above any request.
+# Send them top to bottom the first time: later requests reuse values from earlier responses
+# (the token, a ticket id, the id of the ticket you create). docs/API-NOTES.md records what each one returned.
+
+# Day 22 – base URL kept in one variable
+@api = http://localhost:3000/api
+
+### 1. Health (200, public: no token needed)
+GET {{api}}/health
+
+
+### 2. Login with a wrong password (401)
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@helpdesk.test",
+  "password": "wrong-password"
+}
+
+
+### 3. Login as the admin (200) – named request, its token is reused below
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@helpdesk.test",
+  "password": "Password123!"
+}
+
+###
+# Day 22 – reuse a value from an earlier response (JSONPath into the login response body)
+@token = {{login.response.body.$.accessToken}}
+
+
+### 4. Login as Ravi, a normal agent (200) – named request, used for the 403 below
+# @name loginRavi
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "ravi@helpdesk.test",
+  "password": "Password123!"
+}
+
+###
+@raviToken = {{loginRavi.response.body.$.accessToken}}
+
+
+### 5. "me" WITHOUT a token (401)
+GET {{api}}/auth/me
+
+
+### 6. "me" with the token (200)
+# Day 22 – the Authorization header carries the token
+GET {{api}}/auth/me
+Authorization: Bearer {{token}}
+
+
+### 7. Ticket list with query params: status, priority, q, sort, page, pageSize (200)
+# Day 22 – query string: filters after the "?", joined with "&"
+# @name ticketList
+GET {{api}}/tickets?status=open&priority=high&q=login&sort=oldest&page=1&pageSize=5
+Authorization: Bearer {{token}}
+
+###
+# The seed ids are not fixed (they depend on how often the database was re-seeded), so take one from the list above
+@ticketId = {{ticketList.response.body.$.items[0].id}}
+@customerId = {{ticketList.response.body.$.items[0].customerId}}
+
+
+### 8. Ticket stats (200)
+GET {{api}}/tickets/stats
+Authorization: Bearer {{token}}
+
+
+### 9. One ticket by route param (200)
+# Day 22 – route param: the id is part of the path
+GET {{api}}/tickets/{{ticketId}}
+Authorization: Bearer {{token}}
+
+
+### 10. A ticket that does not exist (404)
+GET {{api}}/tickets/9999
+Authorization: Bearer {{token}}
+
+
+### 11. A ticket id that is not a number (400)
+GET {{api}}/tickets/abc
+Authorization: Bearer {{token}}
+
+
+### 12. Nested route: the comments of one ticket (200)
+# Day 22 – nested resource: /tickets/:ticketId/comments
+GET {{api}}/tickets/{{ticketId}}/comments
+Authorization: Bearer {{token}}
+
+
+### 13. POST a valid ticket with a JSON body (201) – named, so PUT/PATCH/DELETE can use its id
+# Day 22 – request body: JSON, so Content-Type must say so
+# @name createTicket
+POST {{api}}/tickets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "subject": "Printer integration stopped working",
+  "description": "Labels no longer print from the dashboard since yesterday.",
+  "priority": "high",
+  "category": "technical",
+  "customerId": {{customerId}},
+  "agentId": null,
+  "dueDate": "{{$datetime "YYYY-MM-DD" 30 d}}"
+}
+
+###
+@newTicketId = {{createTicket.response.body.$.id}}
+
+
+### 14. POST an invalid ticket (400 with fieldErrors)
+POST {{api}}/tickets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "subject": "Hi",
+  "description": "too short",
+  "priority": "critical",
+  "category": "technical"
+}
+
+
+### 15. PUT: replace the whole ticket you created (200) – every editable field must be sent
+# HTTP – PUT replaces the resource, so a body with only "status" would fail with 400
+PUT {{api}}/tickets/{{newTicketId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "subject": "Printer integration stopped working",
+  "description": "Labels no longer print from the dashboard since yesterday. Reinstalled the driver.",
+  "status": "in_progress",
+  "priority": "urgent",
+  "category": "technical",
+  "customerId": {{customerId}},
+  "agentId": {{login.response.body.$.user.id}},
+  "dueDate": "{{$datetime "YYYY-MM-DD" 30 d}}"
+}
+
+
+### 16. PATCH: change only the status (200)
+# HTTP – PATCH changes only the fields in the body; everything else stays as it was
+PATCH {{api}}/tickets/{{newTicketId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "resolved"
+}
+
+
+### 17. DELETE as an agent, not an admin (403)
+DELETE {{api}}/tickets/{{newTicketId}}
+Authorization: Bearer {{raviToken}}
+
+
+### 18. DELETE as the admin (204, no body)
+DELETE {{api}}/tickets/{{newTicketId}}
+Authorization: Bearer {{token}}
+
+
+### 19. Ask the server to fail on purpose with X-Simulate-Error (500)
+# Dev helper from Step 3: lets the client practise its error state
+GET {{api}}/tickets
+Authorization: Bearer {{token}}
+X-Simulate-Error: true
+
+
+### 20. Create a customer with an email that already exists (409)
+POST {{api}}/customers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Priya Again",
+  "email": "priya.nair@brightmart.test"
+}
