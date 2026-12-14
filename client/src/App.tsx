@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { request } from './api/client'
+import { getErrorMessage } from './api/errors'
 import { env } from './config/env'
 import { CATEGORY_LABELS, PAGE_SIZE, PRIORITY_LABELS, STATUS_LABELS, TICKET_CATEGORIES, TICKET_STATUSES } from './config/constants'
 import {
@@ -95,12 +98,57 @@ function UtilsCheck() {
   )
 }
 
+type CheckResult = { status: 'loading' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
+
+// Day 3 – async/await + try/catch: run one request and turn the outcome into something the page can show
+async function runCheck(path: string, signal: AbortSignal): Promise<CheckResult> {
+  try {
+    const data = await request<{ status: string }>(path, { signal })
+    return { status: 'ok', text: data.status }
+  } catch (err: unknown) {
+    return { status: 'error', text: getErrorMessage(err) }
+  }
+}
+
+// TEMPORARY – Step 9 only. Step 11 removes this component
+function ApiCheck() {
+  const [health, setHealth] = useState<CheckResult>({ status: 'loading' })
+  const [tickets, setTickets] = useState<CheckResult>({ status: 'loading' })
+
+  // Day 17 – cleanup: abort both requests if the component unmounts (React StrictMode runs this twice in dev)
+  useEffect(() => {
+    const controller = new AbortController()
+    void runCheck('/health', controller.signal).then((result) => {
+      if (!controller.signal.aborted) setHealth(result)
+    })
+    void runCheck('/tickets', controller.signal).then((result) => {
+      if (!controller.signal.aborted) setTickets(result)
+    })
+    return () => controller.abort()
+  }, [])
+
+  return (
+    <section aria-labelledby="api-check-title">
+      <h2 id="api-check-title">API check (temporary)</h2>
+      <ul>
+        <li>
+          GET /health (public): {health.status === 'loading' ? 'loading…' : health.text}
+        </li>
+        <li>
+          GET /tickets (no token yet): {tickets.status === 'loading' ? 'loading…' : tickets.text}
+        </li>
+      </ul>
+    </section>
+  )
+}
+
 function App() {
   return (
     <main>
       <h1>HelpDesk Lite</h1>
       {/* Day 24 – environment configuration: the API URL comes from client/.env */}
       <p>API URL: {env.apiUrl}</p>
+      <ApiCheck />
       <UtilsCheck />
     </main>
   )
