@@ -19,3 +19,9 @@ export interface LoginResponse {
   accessToken: string
   user: AuthUser
 }
+
+export interface RegisterRequest {
+  name: string
+  email: string
+  password: string
+}

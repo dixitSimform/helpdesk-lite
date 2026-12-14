@@ -61,3 +61,30 @@ export interface TicketStats {
   overdue: number
   unassigned: number
 }
+
+// Day 5 – intersection type: what components actually use = the API's ticket + values worked out once in toTicketView
+export type TicketView = TicketWithRelations & {
+  isOverdue: boolean
+  agentName: string
+  priorityRank: number
+}
+
+// Day 5 – the JSON body of POST /tickets: the form's strings turned into the types the API expects
+export interface CreateTicketRequest {
+  subject: string
+  description: string
+  priority: TicketPriority
+  category: TicketCategory
+  customerId: number
+  agentId: number | null
+  dueDate: string | null
+}
+
+// PUT replaces the whole ticket, so it also needs `status` (the create form has none: new tickets start 'open')
+export type ReplaceTicketRequest = CreateTicketRequest & { status: TicketStatus }
+
+// Day 6 – Partial: PATCH sends only the fields that change
+export type TicketChanges = Partial<ReplaceTicketRequest>
+
+// The edit form's values: the create form's fields plus the status
+export type TicketReplaceValues = TicketFormValues & { status: TicketStatus }

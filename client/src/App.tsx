@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { request } from './api/client'
 import { getErrorMessage } from './api/errors'
+import { setToken } from './api/tokenStorage'
+import { authApi } from './features/auth'
 import { env } from './config/env'
 import { CATEGORY_LABELS, PAGE_SIZE, PRIORITY_LABELS, STATUS_LABELS, TICKET_CATEGORIES, TICKET_STATUSES } from './config/constants'
 import {
@@ -10,6 +11,7 @@ import {
   makeTicketFilter,
   priorityRank,
   sampleTickets,
+  ticketsApi,
   withStatus,
 } from './features/tickets'
 import { findById, groupBy, sortBy } from './shared/utils/array'
@@ -98,46 +100,48 @@ function UtilsCheck() {
   )
 }
 
-type CheckResult = { status: 'loading' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
+type CheckResult =
+  | { status: 'loading' }
+  | { status: 'ok'; total: number; firstAgentName: string }
+  | { status: 'error'; text: string }
 
-// Day 3 – async/await + try/catch: run one request and turn the outcome into something the page can show
-async function runCheck(path: string, signal: AbortSignal): Promise<CheckResult> {
+// Day 3 – async/await in order: the second call needs the token the first one stored, so it must wait for it
+async function runCheck(signal: AbortSignal): Promise<CheckResult> {
   try {
-    const data = await request<{ status: string }>(path, { signal })
-    return { status: 'ok', text: data.status }
+    const { accessToken } = await authApi.login({ email: 'admin@helpdesk.test', password: 'Password123!' })
+    // TEMPORARY: Step 12's auth context will own the token. Here we store it by hand so the next request sends it
+    setToken(accessToken)
+    const page = await ticketsApi.list({ page: 1 }, signal)
+    return { status: 'ok', total: page.total, firstAgentName: page.items[0]?.agentName ?? 'no tickets' }
   } catch (err: unknown) {
     return { status: 'error', text: getErrorMessage(err) }
   }
 }
 
-// TEMPORARY – Step 9 only. Step 11 removes this component
-function ApiCheck() {
-  const [health, setHealth] = useState<CheckResult>({ status: 'loading' })
-  const [tickets, setTickets] = useState<CheckResult>({ status: 'loading' })
+// TEMPORARY – Step 10 only. Proves the service layer works. Step 12 replaces it with a real login
+function ServiceCheck() {
+  const [result, setResult] = useState<CheckResult>({ status: 'loading' })
 
-  // Day 17 – cleanup: abort both requests if the component unmounts (React StrictMode runs this twice in dev)
+  // Day 17 – cleanup: abort the tickets request if the component unmounts (React StrictMode runs this twice in dev)
   useEffect(() => {
     const controller = new AbortController()
-    void runCheck('/health', controller.signal).then((result) => {
-      if (!controller.signal.aborted) setHealth(result)
-    })
-    void runCheck('/tickets', controller.signal).then((result) => {
-      if (!controller.signal.aborted) setTickets(result)
+    void runCheck(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setResult(next)
     })
     return () => controller.abort()
   }, [])
 
   return (
-    <section aria-labelledby="api-check-title">
-      <h2 id="api-check-title">API check (temporary)</h2>
-      <ul>
-        <li>
-          GET /health (public): {health.status === 'loading' ? 'loading…' : health.text}
-        </li>
-        <li>
-          GET /tickets (no token yet): {tickets.status === 'loading' ? 'loading…' : tickets.text}
-        </li>
-      </ul>
+    <section aria-labelledby="service-check-title">
+      <h2 id="service-check-title">Service check (temporary)</h2>
+      {result.status === 'loading' && <p>loading…</p>}
+      {result.status === 'error' && <p role="alert">{result.text}</p>}
+      {result.status === 'ok' && (
+        <ul>
+          <li>Total tickets: {result.total}</li>
+          <li>First ticket's agent: {result.firstAgentName}</li>
+        </ul>
+      )}
     </section>
   )
 }
@@ -148,7 +152,7 @@ function App() {
       <h1>HelpDesk Lite</h1>
       {/* Day 24 – environment configuration: the API URL comes from client/.env */}
       <p>API URL: {env.apiUrl}</p>
-      <ApiCheck />
+      <ServiceCheck />
       <UtilsCheck />
     </main>
   )
