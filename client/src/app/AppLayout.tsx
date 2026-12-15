@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router'
 import { Badge, Button } from '../shared/components'
 import { useAuth } from '../features/auth'
+import { DevPanel } from './DevPanel'
 import styles from './AppLayout.module.css'
 
 const NAV_ITEMS = [
@@ -49,6 +50,10 @@ export function AppLayout() {
       <main className={styles.main}>
         <Outlet />
       </main>
+      <footer className={styles.footer}>
+        {/* Day 12 – conditional rendering: Vite replaces import.meta.env.DEV with false in production builds, so the panel is dropped */}
+        {import.meta.env.DEV && <DevPanel />}
+      </footer>
     </>
   )
 }

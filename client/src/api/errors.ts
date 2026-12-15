@@ -48,3 +48,8 @@ export function getErrorMessage(err: unknown): string {
 
   return 'Something went wrong'
 }
+
+// Day 17 – cleanup: aborting a fetch makes it reject with an AbortError. That is not a failure to show, so callers ignore it
+export function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError'
+}

@@ -1,0 +1,12 @@
+.summary {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
