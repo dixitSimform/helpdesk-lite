@@ -1,6 +1,6 @@
 # Auth notes
 
-> Server half, written in Step 4. Step 12 adds the client half (where the token is stored, and the trade-offs).
+> Sections 1–4 are the server half (Step 4). Section 5 is the client half (Step 12).
 
 ## 1. The login flow
 
@@ -82,3 +82,34 @@ Two things to remember about the new routes:
 
 - **The comment author comes from the token.** `CommentsController.create` passes `@CurrentUser()`'s `sub` to the service. `CreateCommentDto` has no `authorId`, so a body that includes one is rejected with **400** (`property authorId should not exist`).
 - **409 vs 400.** A malformed email is a **400** (the request itself is wrong). A well-formed email that already exists is a **409** (the request is fine, but it clashes with existing data). The customer 409 carries `fieldErrors.email`, like the register 409.
+
+## 5. Client side
+
+### Where the token lives
+
+After login the client keeps `accessToken` in **`localStorage`** (`client/src/api/tokenStorage.ts`, key `helpdesk.token`). `request()` reads it and adds `Authorization: Bearer <token>` to every call that isn't login or register. The signed-in *user* is not stored: it lives in `AuthContext` state and is rebuilt from the token on every page load.
+
+| Where to keep the token | Survives a reload | XSS (injected script) | CSRF (a forged request from another site) |
+|---|---|---|---|
+| `localStorage` (what we use) | Yes | **Exposed**: any script on the page can read it | Safe: the browser never attaches it by itself, our code does |
+| In memory (a JS variable) | **No**: reload = sign in again | Harder to steal (but a script can still make requests while the page is open) | Safe |
+| httpOnly cookie | Yes | **Protected**: scripts can't read it | **Exposed**: the browser sends it automatically, so it needs SameSite and/or CSRF tokens |
+
+We use `localStorage` because it's simple and keeps the session across reloads, and the cost is that an XSS bug would leak the token. React escapes what it renders, we never use `dangerouslySetInnerHTML`, and the token expires after 8 hours, which limits the damage. A production app that handles sensitive data would usually choose an httpOnly cookie (set by the server) and add CSRF protection, or keep a short-lived access token in memory with a refresh cookie.
+
+### Why the session is restored with `/auth/me`
+
+On start-up `AuthProvider` finds a token but doesn't know if it is still valid (it may be expired or edited), and it has no user object. It calls `GET /auth/me`: a 200 gives the user and the state becomes `signedIn`, a 401 means the token is bad and the state becomes `signedOut`. Until the answer arrives the state is `checking`, and `RequireAuth` shows a spinner. Without `checking`, a reload would either flash the login page or show protected pages to someone who isn't signed in.
+
+### What happens on a 401
+
+1. `request()` gets a 401 for a call that sent a token. It clears the stored token and calls the handler that `AuthProvider` registered with `setUnauthorizedHandler`.
+2. The handler sets the state to `signedOut` with `reason: 'expired'`.
+3. `RequireAuth` sees `signedOut` and redirects to `/login`, passing the page the user was on as `from`.
+4. `LoginPage` shows "Your session expired, please sign in again". After signing in, the user lands back on `from`.
+
+A 401 from `POST /auth/login` itself does **not** do this (`auth: false`): it just means "wrong password", and the form shows it. A **403** is different: the user stays signed in and the UI shows "not allowed".
+
+### Hiding UI is not security
+
+`RequireAuth` and `RequireRole` only decide what React draws. Anyone can open DevTools, edit the client code or call the API with `curl`. The real checks are on the server (`JwtAuthGuard`, `RolesGuard`), which is why every protected endpoint answers 401 or 403 on its own.

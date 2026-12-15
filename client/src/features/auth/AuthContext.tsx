@@ -1,0 +1,86 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { setUnauthorizedHandler } from '../../api/client'
+import { setToken, clearToken, getToken } from '../../api/tokenStorage'
+import { authApi } from './api/authApi'
+import type { AuthUser, RegisterRequest } from './types'
+
+// Day 6 – discriminated union: `status` says which other fields exist, so `user` is only reachable once narrowed to 'signedIn'
+export type AuthState =
+  | { status: 'checking' }
+  | { status: 'signedOut'; reason?: 'expired' }
+  | { status: 'signedIn'; user: AuthUser }
+
+interface AuthContextValue {
+  state: AuthState
+  login: (email: string, password: string) => Promise<void>
+  register: (values: RegisterRequest) => Promise<void>
+  logout: () => void
+}
+
+// Day 29 – Context: `undefined` is the "no provider above me" value, which useAuth() turns into a clear error
+const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+
+// Day 29 – why auth suits Context: almost every component needs "who is signed in" (header, route guards, admin-only buttons),
+// it changes rarely, and passing it down as props through every layer would be noise. Step 22 reviews this properly.
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // Day 15 – lazy initial state: with a stored token we start in 'checking' (it must be verified with the server first),
+  // without one there is nothing to wait for. The function runs once, on the first render only
+  const [state, setState] = useState<AuthState>(() => (getToken() ? { status: 'checking' } : { status: 'signedOut' }))
+
+  // Day 22 – 401 handling: the HTTP client calls this on any 401, and the token is already cleared by then
+  useEffect(() => {
+    setUnauthorizedHandler(() => setState({ status: 'signedOut', reason: 'expired' }))
+    // Day 17 – cleanup: unregister when the provider unmounts
+    return () => setUnauthorizedHandler(undefined)
+  }, [])
+
+  // Day 3, 17 – effect on mount: restore the session after a reload by asking the server who the stored token belongs to
+  useEffect(() => {
+    if (!getToken()) return
+
+    // Day 17 – cleanup: abort the request on unmount (StrictMode mounts twice in development)
+    const controller = new AbortController()
+    authApi
+      .me(controller.signal)
+      .then((user) => setState({ status: 'signedIn', user }))
+      .catch(() => {
+        if (controller.signal.aborted) return
+        // A 401 already set 'expired' through the handler above; keep that, otherwise (network error…) just sign out
+        setState((current) => (current.status === 'signedOut' ? current : { status: 'signedOut' }))
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  // Errors (wrong password, duplicate email…) are not caught here: the form that called login() shows them
+  async function login(email: string, password: string): Promise<void> {
+    const { accessToken, user } = await authApi.login({ email, password })
+    // Day 22 – the token is kept in localStorage, so request() can attach it to every later call
+    setToken(accessToken)
+    setState({ status: 'signedIn', user })
+  }
+
+  async function register(values: RegisterRequest): Promise<void> {
+    const { accessToken, user } = await authApi.register(values)
+    setToken(accessToken)
+    setState({ status: 'signedIn', user })
+  }
+
+  function logout(): void {
+    clearToken()
+    setState({ status: 'signedOut' })
+  }
+
+  return <AuthContext.Provider value={{ state, login, register, logout }}>{children}</AuthContext.Provider>
+}
+
+// Day 16 – custom hook: components call useAuth() instead of useContext(AuthContext) and never see `undefined`
+// eslint-disable-next-line react/only-export-components -- the hook and its provider belong together
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext)
+  if (!value) {
+    throw new Error('useAuth must be used inside <AuthProvider>')
+  }
+  return value
+}

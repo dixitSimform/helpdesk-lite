@@ -1,4 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
+import { Badge, Button } from '../shared/components'
+import { useAuth } from '../features/auth'
 import styles from './AppLayout.module.css'
 
 const NAV_ITEMS = [
@@ -10,6 +12,8 @@ const NAV_ITEMS = [
 
 // Day 19 – layout route: the header is drawn once; <Outlet /> is where the current page appears
 export function AppLayout() {
+  const { state, logout } = useAuth()
+
   return (
     <>
       <header className={styles.header}>
@@ -30,6 +34,17 @@ export function AppLayout() {
             ))}
           </ul>
         </nav>
+        {/* Day 29 – Context consumer: the header reads the signed-in user without any props.
+            Day 11 – conditional rendering: RequireAuth guarantees 'signedIn', but TypeScript needs the check to reach `user` */}
+        {state.status === 'signedIn' && (
+          <div className={styles.user}>
+            <span>{state.user.name}</span>
+            <Badge tone={state.user.role === 'admin' ? 'info' : 'neutral'}>{state.user.role}</Badge>
+            <Button variant="secondary" size="sm" onClick={logout}>
+              Sign out
+            </Button>
+          </div>
+        )}
       </header>
       <main className={styles.main}>
         <Outlet />
