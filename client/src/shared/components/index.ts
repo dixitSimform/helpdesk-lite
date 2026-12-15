@@ -1,0 +1,10 @@
+// Day 21 – organization: one import line for all shared components, `import { Button, Card } from '…/shared/components'`
+export { Badge } from './Badge'
+export type { BadgeTone } from './Badge'
+export { Button } from './Button'
+export { Card } from './Card'
+export { EmptyState } from './EmptyState'
+export { ErrorState } from './ErrorState'
+export { Field } from './Field'
+export { PageHeader } from './PageHeader'
+export { Spinner } from './Spinner'

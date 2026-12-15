@@ -25,5 +25,5 @@ export {
 } from './utils/ticketUtils'
 export { ticketsApi } from './api/ticketsApi'
 export { toTicketView } from './api/mappers'
-// Temporary: only the "Utils check" in App.tsx uses this. Step 11 removes it
-export { sampleTickets } from './utils/sampleTickets'
+export { PriorityBadge } from './components/PriorityBadge'
+export { StatusBadge } from './components/StatusBadge'

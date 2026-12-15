@@ -1,0 +1,63 @@
+/* Day 9 – styles: colours live in CSS variables, so Step 22's theme switch only has to change these values */
+:root {
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-text: #1b2430;
+  --color-text-muted: #5b6676;
+  --color-border: #d8dee7;
+  --color-primary: #2557d6;
+  --color-primary-hover: #1c46b0;
+  --color-primary-contrast: #ffffff;
+  --color-danger: #c62828;
+  --color-danger-hover: #a31f1f;
+  --color-danger-bg: #fdeaea;
+  --color-success: #1b7a3d;
+  --color-success-bg: #e3f5ea;
+  --color-warning: #8a5a00;
+  --color-warning-bg: #fff2d6;
+  --color-info: #1c5fa8;
+  --color-info-bg: #e2eefb;
+  --color-neutral-bg: #e9edf2;
+  --color-focus: #f29900;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius: 6px;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin: 0;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+/* Keyboard users need to see where the focus is */
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
