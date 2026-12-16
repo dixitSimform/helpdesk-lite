@@ -26,7 +26,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 | 14 | Filters, search & pagination in the URL | 7, 13, 15, 16, 17, 18, 20, **22** | Done |
 | 15 | Ticket detail with nested routes | 3, 15, 19, 20, **22, 25** | Done |
 | 16 | Create ticket (POST) | 8, 11, 13, 14, 20, **24, 25** | Done |
-| 17 | Validation: client and server, field and form errors | 6, 7, 15, **26** | Not started |
+| 17 | Validation: client and server, field and form errors | 6, 7, 15, **26** | Done |
 | 18 | Edit (PUT), quick change (PATCH) & admin-only delete | 1, 12, **22, 24, 25** | Not started |
 | 19 | Comments & the submission flow | 6, **27** | Not started |
 | 20 | Customers & async validation ✅ *Module 5 milestone* | 16, 17, **27** | Not started |
