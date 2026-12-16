@@ -3,6 +3,7 @@ import { getErrorMessage, isAbortError } from '../../../api/errors'
 import { agentsApi } from '../../agents/api/agentsApi'
 import type { Agent } from '../../agents/types'
 import { commentsApi } from '../../comments/api/commentsApi'
+import { CommentForm } from '../../comments/components/CommentForm'
 import type { Comment } from '../../comments/types'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../../../shared/components'
 import type { AsyncState } from '../../../shared/types'
@@ -50,6 +51,19 @@ export default function TicketOverviewPage() {
   // Day 18 – "loading" is derived: a stored result for an older request means we are still waiting
   const state: AsyncState<OverviewData> = settled?.requestKey === requestKey ? settled.outcome : { status: 'loading' }
 
+  // Day 11 – updating state from a child: the form hands over the comment the SERVER created (it includes the author,
+  // taken from the token), and it is appended to the list we already have, with no second GET.
+  // Day 27 – the updater checks the stored result still answers THIS request, so a comment that arrives after
+  // the user moved to another ticket (or reloaded the list) is not added to the wrong one
+  function handleCommentCreated(comment: Comment) {
+    setSettled((current) => {
+      if (current?.requestKey !== requestKey || current.outcome.status !== 'success') return current
+      const { comments, agents } = current.outcome.data
+      // Day 1 – spread: a new array with the new comment last (the list is oldest first). The old one is never mutated
+      return { requestKey, outcome: { status: 'success', data: { comments: [...comments, comment], agents } } }
+    })
+  }
+
   return (
     <>
       <Card title="Description">
@@ -65,6 +79,8 @@ export default function TicketOverviewPage() {
           <ErrorState message={state.message} onRetry={() => setReloadKey((key) => key + 1)} />
         )}
         {state.status === 'success' && <CommentList comments={state.data.comments} agents={state.data.agents} />}
+        {/* Day 19 – key: a different ticket gets a fresh form, so a half-written comment never ends up on another ticket */}
+        {state.status === 'success' && <CommentForm key={ticket.id} ticketId={ticket.id} onCreated={handleCommentCreated} />}
       </section>
     </>
   )
