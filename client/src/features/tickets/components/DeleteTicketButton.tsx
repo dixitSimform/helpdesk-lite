@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { getErrorMessage, isApiError } from '../../../api/errors'
+import { ConfirmButton } from '../../../shared/components'
+import { ticketsApi } from '../api/ticketsApi'
+import styles from './TicketControls.module.css'
+
+interface DeleteTicketButtonProps {
+  ticketId: number
+}
+
+export function DeleteTicketButton({ ticketId }: DeleteTicketButtonProps) {
+  const navigate = useNavigate()
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+
+  // Day 24 – CRUD "delete": DELETE answers 204 with no body, so success just means "it didn't throw"
+  async function handleDelete() {
+    setIsDeleting(true)
+    setError(undefined)
+    try {
+      await ticketsApi.remove(ticketId)
+      // Day 20 – the ticket page no longer exists, so go to the list, with a one-time message in the router state
+      navigate('/tickets', { state: { notice: 'Ticket deleted' } })
+    } catch (err) {
+      // Day 22 – 403 = signed in but not allowed. The user stays signed in; only this action is refused
+      setError(isApiError(err) && err.status === 403 ? 'Only admins can delete tickets' : getErrorMessage(err))
+      // Day 25 – disabled action: re-enabled only on failure. After success we are leaving the page anyway
+      setIsDeleting(false)
+    }
+  }
+
+  return (
+    <div className={styles.delete}>
+      <ConfirmButton confirmLabel="Click again to delete" onConfirm={handleDelete} disabled={isDeleting}>
+        {isDeleting ? 'Deleting…' : 'Delete ticket'}
+      </ConfirmButton>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

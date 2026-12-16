@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { getErrorMessage, isAbortError, isApiError } from '../../../api/errors'
 import { Button, ErrorState, PageHeader, Spinner } from '../../../shared/components'
+import { RequireRole } from '../../auth'
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle'
 import { formatDate, formatRelative } from '../../../shared/utils/format'
+import { DeleteTicketButton } from '../components/DeleteTicketButton'
 import { PriorityBadge } from '../components/PriorityBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { TicketNotFound } from '../components/TicketNotFound'
+import { TicketQuickChange } from '../components/TicketQuickChange'
 import type { TicketOutletContext } from '../hooks/useTicketOutlet'
 import { ticketsApi } from '../api/ticketsApi'
 import type { TicketView } from '../types'
-import { isCreatedState, parseTicketId } from '../utils/ticketUtils'
+import { parseTicketId, readNotice } from '../utils/ticketUtils'
 import styles from './TicketLayoutPage.module.css'
 
 // Day 25 – async states: the same loading | error | success, plus "not-found" for a 404 (a missing ticket is not a failure)
@@ -35,9 +38,16 @@ export default function TicketLayoutPage() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  // Day 20 – router state: set by the new-ticket page. useState keeps the answer for as long as this page stays open;
-  // the effect below then wipes it from the history entry, so a reload or a later visit doesn't show it again
-  const [createdTicketId] = useState(() => (isCreatedState(location.state) ? id : undefined))
+  // Day 20 – router state: the new-ticket and edit pages send `{ notice }` with their redirect. useState keeps the message
+  // while the user stays on this page; the effect below then wipes it from the history entry, so a reload doesn't show it again
+  const [notice, setNotice] = useState(() => readNotice(location.state))
+  // Day 18 – adjusting state while rendering: this layout stays mounted when the URL changes (overview → edit → overview),
+  // so a message is re-read whenever the path changes: the one that arrives with a redirect shows, and any other page clears it
+  const [lastPathname, setLastPathname] = useState(location.pathname)
+  if (lastPathname !== location.pathname) {
+    setLastPathname(location.pathname)
+    setNotice(readNotice(location.state))
+  }
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined)
   const [reloadKey, setReloadKey] = useState(0)
@@ -69,8 +79,8 @@ export default function TicketLayoutPage() {
   // Day 17 – effect: a one-time message must really be one-time. Browsers keep history state across reloads,
   // so replace the entry with one that has no state (replace: Back doesn't return to the "created" entry)
   useEffect(() => {
-    if (createdTicketId !== undefined) navigate(location.pathname, { replace: true, state: null })
-  }, [createdTicketId, location.pathname, navigate])
+    if (readNotice(location.state) !== undefined) navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate])
 
   // Day 18 – common mistake: calling setState('loading') inside the effect costs an extra render, so "loading" is derived.
   // If the stored result answers an older request (another ticket, or before "Try again"), we are still waiting
@@ -91,7 +101,12 @@ export default function TicketLayoutPage() {
   const ticket = state.data
   // Day 19 – the child routes receive the ticket through <Outlet context>, so they don't fetch it a second time.
   // `satisfies` checks the object has exactly the shape useTicketOutlet() promises
-  const outletContext = { ticket } satisfies TicketOutletContext
+  // Day 19 – the child also gets a function, so it can send a result back up to the state that lives here
+  function handleTicketChange(changed: TicketView) {
+    setSettled({ requestKey, outcome: { status: 'success', data: changed } })
+  }
+
+  const outletContext = { ticket, onTicketChange: handleTicketChange } satisfies TicketOutletContext
 
   // Day 20 – navigate(-1) is the browser's Back button. A page opened directly (new tab) has nothing to go back to,
   // and React Router marks that first entry with the key "default", so go to the list instead
@@ -112,9 +127,9 @@ export default function TicketLayoutPage() {
       />
 
       {/* Day 12 – conditional rendering; role="status" makes screen readers announce the message politely */}
-      {createdTicketId === ticket.id && (
+      {notice && (
         <p role="status" className={styles.notice}>
-          Ticket created
+          {notice}
         </p>
       )}
 
@@ -148,6 +163,15 @@ export default function TicketLayoutPage() {
           <dd>{formatRelative(ticket.updatedAt)}</dd>
         </div>
       </dl>
+
+      {/* Day 24 – quick change: PATCH from the header, without opening the Edit form */}
+      <TicketQuickChange ticket={ticket} onTicketChange={handleTicketChange} />
+
+      {/* Day 12 – conditional rendering by role: only an admin sees Delete. This is tidiness, not security:
+          the server answers 403 to anyone else (Day 22) */}
+      <RequireRole role="admin">
+        <DeleteTicketButton ticketId={ticket.id} />
+      </RequireRole>
 
       <nav aria-label="Ticket sections" className={styles.tabs}>
         {/* Day 20 – `end`: without it the Overview tab (/tickets/5) would also be "active" on /tickets/5/edit */}

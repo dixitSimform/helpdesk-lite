@@ -26,9 +26,9 @@ export default function TicketNewPage() {
   // (field errors under the fields, anything else in its banner) and keeps the user's values
   async function handleSubmit(values: TicketFormValues): Promise<void> {
     const ticket = await ticketsApi.create(values)
-    // Day 20 – navigate with router state: `created` travels with this one history entry, not in the URL.
+    // Day 20 – navigate with router state: `notice` travels with this one history entry, not in the URL.
     // The detail page reads it once to show "Ticket created"
-    navigate(`/tickets/${ticket.id}`, { state: { created: true } })
+    navigate(`/tickets/${ticket.id}`, { state: { notice: 'Ticket created' } })
   }
 
   return (

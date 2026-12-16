@@ -100,3 +100,23 @@ The 401/403 difference in one line: **401 = "I don't know who you are" (sign in 
 ## 5. Where the paging numbers come from
 
 The list response is `{ items, total, page, pageSize }`. There is **no `pageCount`** field: the client works it out with `Math.ceil(total / pageSize)`. With `total: 24` and `pageSize: 10` that is 3 pages (10 + 10 + 4). Asking for page 99 gives an empty `items` and still `total: 24`, so the client should keep the page number inside `1…pageCount` itself.
+
+## 6. Which method does each UI action use, and why
+
+> Written in Step 18. The status codes are from `curl -i` runs against the running server.
+
+| UI action | Method | Body | Why this method | Result |
+|---|---|---|---|---|
+| Open a ticket | `GET /tickets/:id` | none | Only reads, changes nothing | 200 |
+| Create ticket (New ticket form) | `POST /tickets` | the form's fields | The server makes the new record and picks its `id` | 201 |
+| **Save on the Edit tab** | `PUT /tickets/:id` | **every** field, plus `status` | The form shows the whole ticket, so it sends the whole ticket: "replace it with this". A missing field is a mistake (400), never "leave it alone" | 200 |
+| **Quick status change** (header select) | `PATCH /tickets/:id` | `{ "status": "resolved" }` only | One field changed, so only one field is sent. Everything else stays untouched, and nobody can overwrite a field they never looked at | 200 |
+| **Quick agent change** (header select) | `PATCH /tickets/:id` | `{ "agentId": 5 }` or `{ "agentId": null }` | Same reason. `null` means "unassign", which is different from leaving `agentId` out | 200 |
+| Delete (admin only) | `DELETE /tickets/:id` | none | Removes the record. The answer has **no body** | 204 |
+
+Things I saw while testing:
+
+- **PATCH still validates.** Making a ticket `urgent` while it has no agent gave **400** with `fieldErrors: { agentId: "Urgent tickets must be assigned to an agent" }`. The quick-change select puts the old value back and shows that message.
+- **Delete as an agent (Ravi) gave 403**, and as the admin gave **204**; the ticket then gave 404. The button is hidden from agents with `RequireRole`, but that is only tidiness: the 403 from the server is what actually stops an agent.
+- **PUT needs `status`.** The edit form has no status field, so the page adds the ticket's current status to the body.
+- **PUT also re-checks the due date** (not in the past), so saving a ticket whose due date has already passed needs a new date.

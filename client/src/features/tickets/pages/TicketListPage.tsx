@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Paginated } from '../../../api/types'
 import {
   CATEGORY_LABELS,
@@ -28,7 +28,7 @@ import { TicketCard } from '../components/TicketCard'
 import { useTickets } from '../hooks/useTickets'
 import type { TicketFilters, TicketView } from '../types'
 import { MAX_SEARCH_LENGTH, parseTicketFilters, toSearchParams } from '../utils/ticketFilters'
-import { countByStatus } from '../utils/ticketUtils'
+import { countByStatus, readNotice } from '../utils/ticketUtils'
 import styles from './TicketListPage.module.css'
 
 // Day 9 – components: a page is just a component that a route renders
@@ -37,6 +37,16 @@ export default function TicketListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   // Day 20 – programmatic navigation: the "New ticket" button sends the user to the form
   const navigate = useNavigate()
+  const location = useLocation()
+
+  // Day 20 – router state: a one-time message from another page ("Ticket deleted"). useState keeps it while this page is
+  // open; the effect below wipes it from the history entry so a reload doesn't show it again
+  const [notice] = useState(() => readNotice(location.state))
+  useEffect(() => {
+    if (readNotice(location.state) !== undefined) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, location.search, navigate])
 
   // Day 15 – useMemo: parsing is cheap, but `searchParams` only changes when the URL does. Memoizing keeps the same
   // `filters` object between renders (e.g. while the user types in the search box) instead of building a new one each time
@@ -94,6 +104,12 @@ export default function TicketListPage() {
         description="Search, filter and sort all tickets."
         actions={<Button onClick={() => navigate('/tickets/new')}>New ticket</Button>}
       />
+
+      {notice && (
+        <p role="status" className={styles.notice}>
+          {notice}
+        </p>
+      )}
 
       <div className={styles.filters}>
         <Field label="Search" htmlFor="ticket-search">

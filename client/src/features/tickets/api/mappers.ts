@@ -37,3 +37,17 @@ export function toCreateRequest(values: TicketFormValues): CreateTicketRequest {
 export function toReplaceRequest(values: TicketReplaceValues): ReplaceTicketRequest {
   return { ...toCreateRequest(values), status: values.status }
 }
+
+// Day 24 – data transformation (the way back, for Edit): the ticket's numbers and nulls → the strings the form's inputs hold
+export function toFormValues(ticket: TicketView): TicketFormValues {
+  return {
+    subject: ticket.subject,
+    description: ticket.description,
+    priority: ticket.priority,
+    category: ticket.category,
+    customerId: String(ticket.customerId),
+    agentId: ticket.agentId === null ? '' : String(ticket.agentId),
+    // The API sends a full ISO timestamp; <input type="date"> wants only "YYYY-MM-DD"
+    dueDate: ticket.dueDate === null ? '' : ticket.dueDate.slice(0, 10),
+  }
+}

@@ -79,7 +79,10 @@ export function parseTicketId(raw: string | undefined): number | undefined {
 }
 
 // Day 6 – narrowing `unknown`: router state is untyped (`any`), so check its shape by hand before trusting it.
-// True only for the `{ created: true }` that the new-ticket page passes along with its redirect
-export function isCreatedState(state: unknown): boolean {
-  return typeof state === 'object' && state !== null && 'created' in state && state.created === true
+// Day 20 – router state: pages pass a one-time message along with a redirect as `{ notice: 'Ticket created' }`
+export function readNotice(state: unknown): string | undefined {
+  if (typeof state === 'object' && state !== null && 'notice' in state && typeof state.notice === 'string') {
+    return state.notice
+  }
+  return undefined
 }
