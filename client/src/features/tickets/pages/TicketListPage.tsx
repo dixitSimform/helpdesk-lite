@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import type { Paginated } from '../../../api/types'
 import {
   CATEGORY_LABELS,
@@ -35,6 +35,8 @@ import styles from './TicketListPage.module.css'
 export default function TicketListPage() {
   // Day 20 – query params: the URL is the single source of truth for the filters, so links, reloads and Back/Forward all work
   const [searchParams, setSearchParams] = useSearchParams()
+  // Day 20 – programmatic navigation: the "New ticket" button sends the user to the form
+  const navigate = useNavigate()
 
   // Day 15 – useMemo: parsing is cheap, but `searchParams` only changes when the URL does. Memoizing keeps the same
   // `filters` object between renders (e.g. while the user types in the search box) instead of building a new one each time
@@ -87,7 +89,11 @@ export default function TicketListPage() {
 
   return (
     <>
-      <PageHeader title="Tickets" description="Search, filter and sort all tickets." />
+      <PageHeader
+        title="Tickets"
+        description="Search, filter and sort all tickets."
+        actions={<Button onClick={() => navigate('/tickets/new')}>New ticket</Button>}
+      />
 
       <div className={styles.filters}>
         <Field label="Search" htmlFor="ticket-search">

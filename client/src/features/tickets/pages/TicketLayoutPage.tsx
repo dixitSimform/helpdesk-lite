@@ -10,7 +10,7 @@ import { TicketNotFound } from '../components/TicketNotFound'
 import type { TicketOutletContext } from '../hooks/useTicketOutlet'
 import { ticketsApi } from '../api/ticketsApi'
 import type { TicketView } from '../types'
-import { parseTicketId } from '../utils/ticketUtils'
+import { isCreatedState, parseTicketId } from '../utils/ticketUtils'
 import styles from './TicketLayoutPage.module.css'
 
 // Day 25 – async states: the same loading | error | success, plus "not-found" for a 404 (a missing ticket is not a failure)
@@ -34,6 +34,10 @@ export default function TicketLayoutPage() {
 
   const navigate = useNavigate()
   const location = useLocation()
+
+  // Day 20 – router state: set by the new-ticket page. useState keeps the answer for as long as this page stays open;
+  // the effect below then wipes it from the history entry, so a reload or a later visit doesn't show it again
+  const [createdTicketId] = useState(() => (isCreatedState(location.state) ? id : undefined))
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined)
   const [reloadKey, setReloadKey] = useState(0)
@@ -61,6 +65,12 @@ export default function TicketLayoutPage() {
 
     return () => controller.abort()
   }, [id, requestKey])
+
+  // Day 17 – effect: a one-time message must really be one-time. Browsers keep history state across reloads,
+  // so replace the entry with one that has no state (replace: Back doesn't return to the "created" entry)
+  useEffect(() => {
+    if (createdTicketId !== undefined) navigate(location.pathname, { replace: true, state: null })
+  }, [createdTicketId, location.pathname, navigate])
 
   // Day 18 – common mistake: calling setState('loading') inside the effect costs an extra render, so "loading" is derived.
   // If the stored result answers an older request (another ticket, or before "Try again"), we are still waiting
@@ -100,6 +110,13 @@ export default function TicketLayoutPage() {
           </Button>
         }
       />
+
+      {/* Day 12 – conditional rendering; role="status" makes screen readers announce the message politely */}
+      {createdTicketId === ticket.id && (
+        <p role="status" className={styles.notice}>
+          Ticket created
+        </p>
+      )}
 
       <div className={styles.badges}>
         <StatusBadge status={ticket.status} />

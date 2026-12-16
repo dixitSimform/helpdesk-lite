@@ -77,3 +77,9 @@ export function parseTicketId(raw: string | undefined): number | undefined {
   const id = Number(raw)
   return id <= MAX_TICKET_ID ? id : undefined
 }
+
+// Day 6 – narrowing `unknown`: router state is untyped (`any`), so check its shape by hand before trusting it.
+// True only for the `{ created: true }` that the new-ticket page passes along with its redirect
+export function isCreatedState(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'created' in state && state.created === true
+}

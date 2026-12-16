@@ -1,0 +1,4 @@
+.error {
+  max-width: 40rem;
+  margin-bottom: var(--space-4);
+}
