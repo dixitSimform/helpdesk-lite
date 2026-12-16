@@ -65,3 +65,15 @@ export function getAgentName(ticket: TicketWithRelations): string {
 export function withStatus<T extends Ticket>(ticket: T, status: TicketStatus): T {
   return { ...ticket, status }
 }
+
+// The biggest id the database (a 32-bit integer) can hold
+const MAX_TICKET_ID = 2_147_483_647
+
+// Day 19 – route params are always strings (or undefined), so `/tickets/abc` and `/tickets/1.5` have to be rejected by hand
+// Day 6 – narrowing: the result is a real positive integer or `undefined`, never NaN
+export function parseTicketId(raw: string | undefined): number | undefined {
+  // The regex stops values Number() would accept but that are not ids: "", " 5", "1e3", "0x10", "-2", "1.5"
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
+  const id = Number(raw)
+  return id <= MAX_TICKET_ID ? id : undefined
+}
