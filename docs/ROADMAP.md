@@ -23,7 +23,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 | 11 | App shell, routing & shared components | 8, 9, 10, 19, 20, 21 | Done |
 | 12 | Login, auth state & protected routes | 3, 6, 8, 11, 13, 14, 16, 19, 20, **22**, 29 | Done |
 | 13 | Ticket list & dashboard: every async state | 2, 10, 11, 12, 13, 15, 17, 18, **25** | Done |
-| 14 | Filters, search & pagination in the URL | 7, 13, 15, 16, 17, 18, 20, **22** | Not started |
+| 14 | Filters, search & pagination in the URL | 7, 13, 15, 16, 17, 18, 20, **22** | Done |
 | 15 | Ticket detail with nested routes | 3, 15, 19, 20, **22, 25** | Not started |
 | 16 | Create ticket (POST) | 8, 11, 13, 14, 20, **24, 25** | Not started |
 | 17 | Validation: client and server, field and form errors | 6, 7, 15, **26** | Not started |
