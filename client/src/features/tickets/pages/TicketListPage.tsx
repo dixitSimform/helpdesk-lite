@@ -24,12 +24,17 @@ import {
 } from '../../../shared/components'
 import { useDebounce } from '../../../shared/hooks/useDebounce'
 import { pluralize } from '../../../shared/utils/format'
+import { ticketsApi } from '../api/ticketsApi'
+import { BulkActionsBar } from '../components/BulkActionsBar'
 import { TicketCard } from '../components/TicketCard'
 import { useTickets } from '../hooks/useTickets'
-import type { TicketFilters, TicketView } from '../types'
+import type { TicketFilters, TicketStatus, TicketView } from '../types'
 import { MAX_SEARCH_LENGTH, parseTicketFilters, toSearchParams } from '../utils/ticketFilters'
 import { countByStatus, readNotice } from '../utils/ticketUtils'
 import styles from './TicketListPage.module.css'
+
+// Day 28 – one union for the bulk update: it is idle, running, or finished with a count of each outcome
+type BulkState = { status: 'idle' } | { status: 'applying' } | { status: 'done'; updated: number; failed: number }
 
 // Day 9 – components: a page is just a component that a route renders
 export default function TicketListPage() {
@@ -93,6 +98,46 @@ export default function TicketListPage() {
     lastWrittenQ.current = ''
     setSearchParams(new URLSearchParams())
   }, [setSearchParams])
+
+  // Day 28 – lifted state: the selection lives HERE, in the lowest component that all of its readers share:
+  // every TicketCard (is it ticked?), the BulkActionsBar (how many?) and Apply (which ones?). A card could not tell its
+  // siblings or the bar. It holds ids, not tickets: a ticket object goes stale after a reload, an id stays true
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [bulkState, setBulkState] = useState<BulkState>({ status: 'idle' })
+
+  // Day 18 – adjusting state while rendering: the ids belong to the page the user was looking at, so any change to the
+  // URL (a filter, the search text, the page) clears the selection and the old result message. Comparing during render
+  // makes React redraw at once, with no frame that shows ticked boxes on tickets that are no longer there
+  const filtersKey = searchParams.toString()
+  const [lastFiltersKey, setLastFiltersKey] = useState(filtersKey)
+  if (lastFiltersKey !== filtersKey) {
+    setLastFiltersKey(filtersKey)
+    setSelectedIds(new Set())
+    setBulkState({ status: 'idle' })
+  }
+
+  // Day 11 – updater function + Day 1 – immutability: build a NEW Set from the old one; a mutated Set would keep the same
+  // reference and React would not re-render
+  function toggleSelected(ticketId: number) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(ticketId)) next.delete(ticketId)
+      else next.add(ticketId)
+      return next
+    })
+    setBulkState({ status: 'idle' })
+  }
+
+  // Day 3 – Promise.allSettled: unlike Promise.all it never rejects, it waits for EVERY request and reports each outcome,
+  // so one failed ticket does not hide the others. Day 24 – each ticket gets its own PATCH with only the status
+  async function applyBulkStatus(status: TicketStatus) {
+    setBulkState({ status: 'applying' })
+    const results = await Promise.allSettled([...selectedIds].map((id) => ticketsApi.patch(id, { status })))
+    const updated = results.filter((result) => result.status === 'fulfilled').length
+    setBulkState({ status: 'done', updated, failed: results.length - updated })
+    setSelectedIds(new Set())
+    reload()
+  }
 
   // Day 12 – derived value: no useState needed, it follows from the filters
   const hasActiveFilters = Boolean(filters.status || filters.priority || filters.category || filters.q || filters.sort)
@@ -169,6 +214,22 @@ export default function TicketListPage() {
         </div>
       </div>
 
+      {/* Day 12 – conditional rendering: the bar exists only while something is selected (or while Apply is running) */}
+      {(selectedIds.size > 0 || bulkState.status === 'applying') && (
+        <BulkActionsBar
+          selectedCount={selectedIds.size}
+          isApplying={bulkState.status === 'applying'}
+          onApply={(status) => void applyBulkStatus(status)}
+          onClear={() => setSelectedIds(new Set())}
+        />
+      )}
+
+      {bulkState.status === 'done' && (
+        <p role="status" className={bulkState.failed > 0 ? styles.bulkFailed : styles.notice}>
+          {bulkState.updated} updated, {bulkState.failed} failed
+        </p>
+      )}
+
       {/* Day 12 – conditional rendering: exactly one branch of the union is drawn. TypeScript narrows `state` in each */}
       {state.status === 'loading' && <Spinner label="Loading tickets…" />}
 
@@ -176,7 +237,12 @@ export default function TicketListPage() {
 
       {state.status === 'success' && (
         <>
-          <TicketList page={state.data} hasActiveFilters={hasActiveFilters} />
+          <TicketList
+            page={state.data}
+            hasActiveFilters={hasActiveFilters}
+            selectedIds={selectedIds}
+            onToggle={toggleSelected}
+          />
           <Pagination
             page={filters.page ?? 1}
             total={state.data.total}
@@ -192,9 +258,12 @@ export default function TicketListPage() {
 interface TicketListProps {
   page: Paginated<TicketView>
   hasActiveFilters: boolean
+  // Day 28 – props down, events up: the list only passes the selection on to each card
+  selectedIds: ReadonlySet<number>
+  onToggle: (ticketId: number) => void
 }
 
-function TicketList({ page, hasActiveFilters }: TicketListProps) {
+function TicketList({ page, hasActiveFilters, selectedIds, onToggle }: TicketListProps) {
   const { items, total } = page
 
   if (items.length === 0) {
@@ -220,7 +289,7 @@ function TicketList({ page, hasActiveFilters }: TicketListProps) {
         {/* Day 13 – map + key: the id is stable and unique, so React can match each card to its ticket between renders */}
         {items.map((ticket) => (
           <li key={ticket.id}>
-            <TicketCard ticket={ticket} />
+            <TicketCard ticket={ticket} selected={selectedIds.has(ticket.id)} onToggle={onToggle} />
           </li>
         ))}
       </ul>

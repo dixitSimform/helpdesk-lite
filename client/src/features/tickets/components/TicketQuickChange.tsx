@@ -30,18 +30,16 @@ function describeError(err: unknown): string {
 }
 
 export function TicketQuickChange({ ticket, onTicketChange }: TicketQuickChangeProps) {
-  const [selection, setSelection] = useState<Selection>(() => toSelection(ticket))
-  const [isSaving, setIsSaving] = useState(false)
+  // Day 28 – avoiding duplicated state: the ticket prop already holds the saved status and agent, so they are NOT copied
+  // into state. `pending` holds only what the user just picked and the server hasn't confirmed yet (undefined = nothing)
+  const [pending, setPending] = useState<Selection | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [agents, setAgents] = useState<Agent[] | undefined>(undefined)
 
-  // Day 18 – adjusting state while rendering: when the ticket changes from outside (saved on the Edit tab), the selects
-  // follow it. React re-renders at once with the new state, so there is no render with stale values
-  const [syncedUpdatedAt, setSyncedUpdatedAt] = useState(ticket.updatedAt)
-  if (syncedUpdatedAt !== ticket.updatedAt) {
-    setSyncedUpdatedAt(ticket.updatedAt)
-    setSelection(toSelection(ticket))
-  }
+  // Day 28 – derived state: the selects show the pending pick while saving, otherwise the ticket itself. When the ticket
+  // changes from outside (saved on the Edit tab) the selects follow with no syncing code, and a failed save needs no "undo"
+  const selection = pending ?? toSelection(ticket)
+  const isSaving = pending !== undefined
 
   useEffect(() => {
     // Day 17 – cleanup: abort the request if the header goes away first
@@ -57,21 +55,17 @@ export function TicketQuickChange({ ticket, onTicketChange }: TicketQuickChangeP
 
   // Day 24 – CRUD "update" with PATCH: `changes` holds only the field that changed
   async function save(next: Selection, changes: TicketChanges) {
-    // Day 1 – primitive vs reference: `previous` is the object that `selection` pointed at. State is never mutated
-    // (setSelection gets a NEW object), so this copy still holds the old values if the request fails
-    const previous = selection
-    setSelection(next)
+    // Show the new value at once; it stays only until the request ends
+    setPending(next)
     setError(undefined)
-    setIsSaving(true)
     try {
       onTicketChange(await ticketsApi.patch(ticket.id, changes))
     } catch (err) {
-      // Put the old value back, so the select tells the truth about what the server has
-      setSelection(previous)
       setError(describeError(err))
     } finally {
-      // Day 25 – disabled actions: both selects are locked while a request is running
-      setIsSaving(false)
+      // Day 25 – disabled actions: `isSaving` is true while `pending` is set, so both selects stay locked until here.
+      // Clearing it shows the ticket again: the new one after a success, the unchanged one after a failure
+      setPending(undefined)
     }
   }
 

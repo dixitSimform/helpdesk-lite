@@ -30,7 +30,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 | 18 | Edit (PUT), quick change (PATCH) & admin-only delete | 1, 12, **22, 24, 25** | Done |
 | 19 | Comments & the submission flow | 6, **27** | Done |
 | 20 | Customers & async validation ✅ *Module 5 milestone* | 16, 17, **27** | Done |
-| 21 | State ownership refactor | **28** | Not started |
+| 21 | State ownership refactor | **28** | Done |
 | 22 | Context: auth review, theme, toasts | **29** | Not started |
 | 23 | Hand-made cache, stale data & optimistic update | 17, **30** | Not started |
 | 24 | TanStack Query refactor ✅ *Module 6 milestone* | **30, 31** | Not started |

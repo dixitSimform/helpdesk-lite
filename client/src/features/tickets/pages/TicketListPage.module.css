@@ -42,3 +42,11 @@
   border-radius: var(--radius);
   font-weight: 600;
 }
+
+/* Shown after a bulk update in which at least one ticket failed */
+.bulkFailed {
+  composes: notice;
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+}

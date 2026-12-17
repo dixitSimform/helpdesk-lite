@@ -8,16 +8,39 @@ import styles from './TicketCard.module.css'
 
 interface TicketCardProps {
   ticket: TicketView
+  // Day 28 – lifted state: the card does not remember whether it is selected. The page owns the selection and tells each
+  // card (`selected`) and listens for clicks (`onToggle`). Both are optional: without `onToggle` there is no checkbox
+  // (the customer page shows the same card with nothing to select)
+  selected?: boolean
+  onToggle?: (ticketId: number) => void
 }
 
 // Day 10 – composition: a card made of smaller pieces (Link, StatusBadge, PriorityBadge, Badge)
-export function TicketCard({ ticket }: TicketCardProps) {
+export function TicketCard({ ticket, selected = false, onToggle }: TicketCardProps) {
   return (
-    <article className={styles.card}>
-      {/* Day 20 – Link to a dynamic path: /tickets/12 opens the detail route */}
-      <h2 className={styles.subject}>
-        <Link to={`/tickets/${ticket.id}`}>{ticket.subject}</Link>
-      </h2>
+    <article className={selected ? styles.cardSelected : styles.card}>
+      <div className={styles.top}>
+        {/* Day 13 – controlled checkbox: `checked` comes from the parent, the change goes back up through onToggle.
+            Day 9 – accessibility: a real <label htmlFor>, visually hidden, names the checkbox for a screen reader */}
+        {onToggle && (
+          <>
+            <input
+              id={`select-ticket-${ticket.id}`}
+              type="checkbox"
+              className={styles.checkbox}
+              checked={selected}
+              onChange={() => onToggle(ticket.id)}
+            />
+            <label htmlFor={`select-ticket-${ticket.id}`} className={styles.visuallyHidden}>
+              Select ticket: {ticket.subject}
+            </label>
+          </>
+        )}
+        {/* Day 20 – Link to a dynamic path: /tickets/12 opens the detail route */}
+        <h2 className={styles.subject}>
+          <Link to={`/tickets/${ticket.id}`}>{ticket.subject}</Link>
+        </h2>
+      </div>
       <div className={styles.badges}>
         <StatusBadge status={ticket.status} />
         <PriorityBadge priority={ticket.priority} />
