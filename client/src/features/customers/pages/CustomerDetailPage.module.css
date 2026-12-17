@@ -1,0 +1,34 @@
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-6);
+}
+
+.meta dt {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.heading {
+  margin: 0 0 var(--space-3);
+  font-size: 1.125rem;
+}
+
+.summary {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
