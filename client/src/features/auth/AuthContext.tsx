@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { setUnauthorizedHandler } from '../../api/client'
+import { queryCache } from '../../api/queryCache'
 import { setToken, clearToken, getToken } from '../../api/tokenStorage'
 import { authApi } from './api/authApi'
 import type { AuthUser, RegisterRequest } from './types'
@@ -30,7 +31,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Day 22 – 401 handling: the HTTP client calls this on any 401, and the token is already cleared by then
   useEffect(() => {
-    setUnauthorizedHandler(() => setState({ status: 'signedOut', reason: 'expired' }))
+    setUnauthorizedHandler(() => {
+      // Day 30 – an expired session ends like a logout, so the cached data goes too (see logout below)
+      queryCache.clear()
+      setState({ status: 'signedOut', reason: 'expired' })
+    })
     // Day 17 – cleanup: unregister when the provider unmounts
     return () => setUnauthorizedHandler(undefined)
   }, [])
@@ -71,6 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback((): void => {
     clearToken()
+    // Day 30 – privacy: the cache is module-level, so it outlives this user's session. Without clearing it, the next person who
+    // signs in on this browser tab would be shown the previous user's customers and agents until each list was refetched
+    queryCache.clear()
     setState({ status: 'signedOut' })
   }, [])
 

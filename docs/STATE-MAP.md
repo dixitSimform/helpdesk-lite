@@ -1,6 +1,6 @@
 # HelpDesk Lite — state map
 
-**Day 28, updated in Step 22 (Day 29).** Every piece of client state as of Step 22, with who owns it and why. Written from the code, not from memory.
+**Day 28, updated in Step 22 (Day 29) and Step 23 (Day 30).** Every piece of client state as of Step 23, with who owns it and why. Written from the code, not from memory.
 
 **The kinds**
 
@@ -26,6 +26,7 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 | `AuthState` (`checking` / `signedOut` / `signedIn` + user) | auth | `AuthProvider` (`useState`), shared through **Context** | `RequireAuth`, `RequireRole` (used by `TicketLayoutPage`), `AppLayout`, `LoginPage`, `RegisterPage`, `DashboardPage`, `TicketListPage` ("Assigned to me"), `TicketNewPage`, `SettingsPage` | Almost every screen needs "who is signed in", and passing it as props through every layer would be noise. It changes rarely (sign in, sign out, 401). The context value is memoised (`useMemo`, with `useCallback` functions), so a consumer re-renders only when `state` changes |
 | `theme` (`'light'` / `'dark'`) | local UI, shared through **Context** | `ThemeProvider` (`useState`), saved in `localStorage` | `SettingsPage` (the toggle). Everything else reads it through the CSS variables that `data-theme` on `<html>` switches | Set in one place, shown everywhere, so props would not do. Not React state for the *colours*: no component re-renders to restyle itself |
 | `toasts` (`{ id, message, tone }[]`) | local UI, shared through **Context** | `ToastProvider` (`useState`) | `ToastItem` (one per toast, each with its own timer). Components only *call* `showToast` | Any page may need to say "saved", and the message must outlive the page that asked (a toast shown just before a redirect). `showToast` is stable, so callers do not re-render when a toast appears |
+| **Query cache** (`Map<key, { data, fetchedAt }>`, plus a count of running requests per key) | server data | `api/queryCache.ts` (module-level, **outside React**) | `useCachedQuery`, through `useSyncExternalStore`. Used for **agents** and **customers** | One copy of each list for the whole app, instead of one `useState` per component. It is not React state, so it must tell React when it changes: that is what `subscribe` is for. Cleared on logout and on a 401 |
 | Access token | auth | `localStorage` (via `tokenStorage.ts`) | `request()` on every call, `AuthProvider` on start-up | Not React state: nothing needs to *re-render* when it is read. It must survive a reload, so React memory is not enough |
 | Redirect target `from` | URL (router state) | `RequireAuth` → `<Navigate state>` | `LoginPage` | It exists only for one hop, "sign in, then go back". The router carries it; no variable of ours does |
 | Dev flags (`simulate`, `skipValidation`) | local UI | `DevPanel` (`useState`) **and** `localStorage` | `DevPanel` (state); `request()` and the forms (storage) | Storage is the source other code reads; the state only makes the checkbox redraw. See "Checked and kept" below |
@@ -55,9 +56,10 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 | The ticket (`settled`, `reloadKey`) | server data | `TicketLayoutPage` (`useState`) | Header, `TicketQuickChange`, `TicketOverviewPage`, `TicketEditPage` (through `<Outlet context>`) | The header and both tabs need the same ticket, so the layout fetches it once and hands it down |
 | `pending` (the pick not yet confirmed) | local UI | `TicketQuickChange` (`useState`) | The two selects | Only exists during a PATCH. See "Duplicates removed" |
 | `selection`, `isSaving` *(derived)* | derived | `TicketQuickChange` | The two selects, the fieldset | `pending ?? the ticket's own values`, and `pending !== undefined` |
-| `error` | local UI | `TicketQuickChange` (`useState`) | The error `<p>` | Only this component's PATCH can fail this way |
-| `agents` | server data | `TicketQuickChange` (`useState`) | The agent `<select>` | Loaded here for the select. Also loaded in two other places (see "Noticed, not fixed") |
-| Comments and agents (`settled`, `reloadKey`) | server data | `TicketOverviewPage` (`useState`) | `CommentList`, `CommentForm` (through the callback) | The tab owns its own data; a new comment is appended with an updater function |
+| `error` | local UI | `TicketQuickChange` (`useState`) | The error `<p>` | Only this component's **agent** PATCH can fail this way. A failed *status* change is a toast, after the rollback |
+| Agents | server data | **Query cache** (key `agents`), read with `useAgents()` | `TicketQuickChange` (the agent `<select>`), `TicketOverviewPage` (author roles), `TicketForm` | One cached list, fresh for 5 minutes. No component keeps its own copy any more |
+| The ticket during a status change | server data, **optimistic** | `TicketLayoutPage` (`onTicketChange`) | Header badge, selects | `TicketQuickChange` puts the new status on screen *before* the PATCH answers, and puts the old ticket back if it fails |
+| Comments (`settled`, `reloadKey`) | server data | `TicketOverviewPage` (`useState`) | `CommentList`, `CommentForm` (through the callback) | The tab owns its own data; a new comment is appended with an updater function. Not cached: it belongs to one ticket and changes often |
 | `isDeleting`, `error` | local UI | `DeleteTicketButton` (`useState`) | The button, its error `<p>` | One component's request |
 | `isArmed` | local UI | `ConfirmButton` (`useState`) | The button label | "Click again to confirm" is nobody else's business |
 
@@ -72,14 +74,14 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 | `submitState` / `isSaving` / `isSubmitting` | local UI | Each form (`useState`) | The submit button, the status text | Where the submission is. See "Noticed, not fixed" about the two styles |
 | `clientErrors`, `isOverLimit`, `length`, `isEmailBlocking` *(derived)* | derived | Computed during render from `values` | The fields, the counter, the submit button | Always correct, because they are recalculated, never stored |
 | `fieldRefs`, `inputRefs`, `bodyRef` | local UI | `useRef` | The submit handler (to call `.focus()`) | DOM handles; changing one must not re-render |
-| Customers and agents for the selects (`settled`, `requestKey`) | server data | `useTicketFormOptions` (`useState`) | `TicketForm` | The form needs both lists before it can render |
+| Customers and agents for the selects *(derived)* | derived from server data | `useTicketFormOptions`, over the **query cache** (`customers`, `agents`) | `TicketForm` | The form needs both lists before it can render. The hook only combines the two cached queries into one loading / error / success value |
 | Email check (`settled`) and its `status` *(derived)* | server data / derived | `useEmailAvailability` (`useState`) | `AddCustomerForm` | The answer is tagged with the email it was about, so an old answer is never shown for a new email |
 
 ### Other pages
 
 | State | Kind | Owner | Read by | Why it lives there |
 |---|---|---|---|---|
-| Customer list (`settled`, `reloadKey`) | server data | `useCustomers` (`useState`) | `CustomersPage` | Copy of `GET /customers`; a created customer is added without a second GET |
+| Customer list | server data | **Query cache** (key `customers`), read with `useCustomers()` | `CustomersPage`, `TicketForm` | Fresh for 30 seconds. Creating a customer calls `invalidate('customers')`, so the list refetches |
 | One customer (`settled`, `reloadKey`) | server data | `useCustomer` (`useState`) | `CustomerDetailPage` | Same pattern |
 | `customerId` | URL (route param) | The address (`useParams`) | `CustomerDetailPage` | The route decides which customer is open |
 | `page` (their tickets) | local UI | `CustomerTickets` (`useState`) | Its own `Pagination` | A small embedded list. It is **not** in the URL, because that URL already means "this customer" and a second page number would be easy to lose. A deliberate trade-off |
@@ -115,7 +117,7 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 
 These are outside Step 21's brief, or are solved by a later step:
 
-- **The same server data is fetched and stored in several places.** The agents list is loaded by `TicketQuickChange`, `TicketOverviewPage` and `useTicketFormOptions`; customers by `useTicketFormOptions` and `useCustomers`. Each keeps its own copy, loaded separately. → the cache in **Step 23**.
+- ~~**The same server data is fetched and stored in several places.**~~ **Fixed in Step 23.** Agents and customers now come from one query cache. (Two hooks that mount in the same moment still send one request each; TanStack Query removes that in Step 24.)
 - **A ticket exists in three copies** (the list's page, the detail layout, and the dashboard's counts). Changing a ticket on its page does not update the list or the stats until they reload. → TanStack Query invalidation in **Step 24**.
 - **`isOverdue` is stored on each `TicketView`**, worked out once when the ticket arrives. A page left open past a due date will not notice. It is derived data, kept in an object.
 - **Two styles for "where is the submission".** `CommentForm` and `AddCustomerForm` use one `SubmitState` union; `TicketForm`, `LoginPage` and `RegisterPage` use `isSaving`/`isSubmitting` plus an error value. Consistency only; nothing is wrong.
@@ -137,7 +139,7 @@ Ask the questions **in this order** and stop at the first "yes". Moving down mea
 5. **Does it need to reach many components far apart, change rarely, and would props through every layer be noise?** → **Context**.
    *Here: who is signed in, the theme, the toasts. See section 5 for what was kept out.*
 6. **Does it describe data the server owns, which others can change and which can go stale?** → **Server-state cache** (Step 23 builds one by hand, Step 24 uses TanStack Query). Not a plain `useState` in each component.
-   *Here: tickets, customers, agents, comments, stats.*
+   *Here: customers and agents (cached by hand since Step 23); tickets, comments and stats (still a `useState` per hook until Step 24).*
 
 **Two checks before you finish:**
 
@@ -154,9 +156,66 @@ Context is for state that is read **far apart**, changes **rarely**, and is **no
 |---|---|---|
 | **Ticket filters** (`status`, `priority`, `agentId`, `q`, `page`…) | The **URL** | They must survive a reload, be linkable and work with Back/Forward. Context would lose all three, and would need syncing with the address bar. Only `TicketListPage` and `useTickets` read them. The "Assigned to me" checkbox and the dashboard's "View all" link prove it: both just write a URL |
 | **Form values** (`TicketForm`, `CommentForm`, `LoginPage`…) | **Local** `useState` in each form | They change on every keystroke. In a context, every consumer would re-render on every keystroke, and nobody outside the form needs a half-typed draft |
-| **Tickets, customers, agents, comments, stats** | **Server state** (a copy per hook today; the cache in Steps 23–24) | The server owns them, they go stale, and they need loading and error states, refetching and invalidation. A context would hold a copy with none of that, and every change would re-render every consumer |
+| **Tickets, customers, agents, comments, stats** | **Server state** (the hand-made cache for customers and agents, Step 23; a copy per hook for the rest until Step 24) | The server owns them, they go stale, and they need loading and error states, refetching and invalidation. A context would hold a copy with none of that, and every change would re-render every consumer |
 | **Bulk selection** (`selectedIds`) | `TicketListPage`, **lifted** | Three siblings share it, all inside one page. A lift is enough; a context would make the dependency invisible |
 | **Search text, `pending`, `isArmed`, `touched`** | **Local** | One component reads each |
 | **"My open tickets"** | `useTickets` in the card | Only the dashboard card reads it. It uses the user's *id* from the auth context, but the tickets are server data |
 
 **A smell to watch for:** one big `AppContext` holding "everything shared". Every consumer re-renders when *any* part of it changes. Separate small contexts (auth, theme, toasts) each change for their own reason, and each memoises its value.
+
+---
+
+## 6. Server state vs client state (Step 23, Day 30)
+
+**The test:** *who is the source of truth?* If the **server** is, what we hold is a **copy**. Copies can go stale, can be changed by other people, need loading and error states, and need a rule for when to fetch again. If **the browser** is the source of truth (a draft, which tab is open, a toggle), it is **client state**, and nothing can make it stale.
+
+### Server state: a copy of something the API owns
+
+| Entry | Where it lives | How it is kept fresh | Step 24 |
+|---|---|---|---|
+| **Agents** | **Query cache**, key `agents` | `staleTime` 5 min, refetch on window focus | Becomes a `useQuery` |
+| **Customers** (list) | **Query cache**, key `customers` | `staleTime` 30 s, focus refetch, `invalidate('customers')` after creating one | Becomes a `useQuery` and a `useMutation` |
+| Tickets (list page) | `useTickets` (`useState`) | Refetched whenever the URL filters change | Moves to TanStack Query (this is what Step 24 is for) |
+| One ticket | `TicketLayoutPage` (`useState`) | Fetched on open; replaced by what a PATCH or PUT returns | Moves to TanStack Query |
+| **The ticket during a quick status change** | `TicketLayoutPage` | **Optimistic:** shown at once, restored if the PATCH fails | `useMutation` with `onMutate` / `onError` |
+| Comments | `TicketOverviewPage` (`useState`) | Fetched on open; the created comment is appended | Moves to TanStack Query |
+| One customer | `useCustomer` (`useState`) | Fetched on open | Moves to TanStack Query |
+| Ticket stats | `DashboardPage` (`useState`) | Fetched on open | Moves to TanStack Query |
+| My open tickets | `useTickets` in `MyOpenTickets` | Fetched on open | Moves to TanStack Query |
+| Email availability | `useEmailAvailability` (`useState`) | One request per (debounced) email | Stays: a check for one keystroke pause is not worth caching |
+| `customers` + `agents` for the ticket form *(derived)* | `useTicketFormOptions` | Whatever the two queries above do | Two `useQuery` calls |
+
+### Client state: the browser is the source of truth
+
+| Entry | Kind | Where it lives |
+|---|---|---|
+| `AuthState` | auth (the *token* is the credential; the user object is a copy the server verified, kept for the session) | `AuthProvider`, Context |
+| Access token | auth | `localStorage` |
+| `theme` | local UI | `ThemeProvider`, Context, `localStorage` |
+| `toasts` | local UI | `ToastProvider`, Context |
+| Redirect target `from` | URL (router state) | `RequireAuth` → `LoginPage` |
+| Dev flags | local UI | `DevPanel` and `localStorage` |
+| Ticket filters, `page`, `ticketId`, `customerId` | URL | The address |
+| `filters`, `hasActiveFilters`, `openCount`, `overdueCount`, `statusCards`, `priorityCards`, "assigned to me" checked? | derived | Computed during render |
+| `searchText`, `debouncedSearch`, `lastWrittenQ`, `lastFiltersKey` | local UI | `TicketListPage`, `useDebounce` |
+| `selectedIds`, `bulkState`, chosen status in the bar | local UI (lifted or local) | `TicketListPage`, `BulkActionsBar` |
+| `pending`, `selection`, `isSaving`, `error` | local UI / derived | `TicketQuickChange` |
+| `isDeleting`, `isArmed` | local UI | `DeleteTicketButton`, `ConfirmButton` |
+| Form `values`, `touched`, `serverErrors`, `formError`, `submitState`, `clientErrors`, refs | form / derived | Each form |
+| `page` (a customer's tickets), `page` / `totalPages` in `Pagination` | local UI / derived | `CustomerTickets`, `Pagination` |
+
+**Two entries sit on the line, on purpose:**
+
+- **`serverErrors`** arrive from the server, but they are not a copy of anything the server owns. They are the answer to one submission, valid only until the user edits the field. Client state.
+- **The signed-in user** came from the server, but it only changes when the session does (sign in, sign out, 401), so it is held as auth state and not refetched.
+
+### The rules the cache follows
+
+| Question | Answer in `useCachedQuery` |
+|---|---|
+| `isLoading` vs `isFetching`? | `isLoading`: nothing to show yet (first visit), so a **spinner**. `isFetching`: a request is running, with or without data. With data it is **"Updating…"**, and the old list stays on screen |
+| Is stale data wrong? | No. It was true when it arrived, and it is usually still true. "Stale" means *old enough to check again*, not *incorrect*. Showing it at once and refreshing behind it beats a spinner |
+| When does it refetch? | On mount when stale, on window focus when stale, after `invalidate(prefix)`, and on `refetch()` |
+| After a mutation? | `invalidate('customers')` marks the entries stale and mounted lists refetch. The data is kept, not deleted |
+| On logout? | `clear()`. The cache is module-level, so it would otherwise outlive the session and show one user's data to the next |
+| Optimistic update? | Only for the quick **status** change: success is almost certain, the result is predictable, and undoing it is cheap. Not for creating a customer (the server decides the email is free and assigns the id) |

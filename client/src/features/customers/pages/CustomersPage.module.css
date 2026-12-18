@@ -17,6 +17,17 @@
   color: var(--color-text-muted);
 }
 
+/* The "Updating…" text next to the count; empty most of the time */
+.updating {
+  margin-left: var(--space-2);
+  font-style: italic;
+}
+
+.refreshError {
+  margin: 0 0 var(--space-4);
+  color: var(--color-danger);
+}
+
 .list {
   display: grid;
   gap: var(--space-3);

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { getErrorMessage, isAbortError, isApiError } from '../../../api/errors'
+import { useState } from 'react'
+import { getErrorMessage, isApiError } from '../../../api/errors'
 import { STATUS_LABELS, TICKET_STATUSES } from '../../../config/constants'
 import { Field, Select } from '../../../shared/components'
-import { agentsApi } from '../../agents/api/agentsApi'
-import type { Agent } from '../../agents/types'
+import { useAgents } from '../../agents/hooks/useAgents'
+import { useToast } from '../../ui'
 import { ticketsApi } from '../api/ticketsApi'
 import type { TicketChanges, TicketStatus, TicketView } from '../types'
+import { withStatus } from '../utils/ticketUtils'
 import styles from './TicketControls.module.css'
 
 interface TicketQuickChangeProps {
@@ -34,34 +35,49 @@ export function TicketQuickChange({ ticket, onTicketChange }: TicketQuickChangeP
   // into state. `pending` holds only what the user just picked and the server hasn't confirmed yet (undefined = nothing)
   const [pending, setPending] = useState<Selection | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
-  const [agents, setAgents] = useState<Agent[] | undefined>(undefined)
+  // Day 30 – the agent list is cached server state: shared with the other screens and shown at once when already loaded
+  const { data: agents, error: agentsError } = useAgents()
+  // Day 29 – Context consumer: a failed status change is reported with a toast
+  const { showToast } = useToast()
 
   // Day 28 – derived state: the selects show the pending pick while saving, otherwise the ticket itself. When the ticket
-  // changes from outside (saved on the Edit tab) the selects follow with no syncing code, and a failed save needs no "undo"
+  // changes from outside (saved on the Edit tab) the selects follow with no syncing code, and a failed agent save needs no "undo"
   const selection = pending ?? toSelection(ticket)
   const isSaving = pending !== undefined
+  // Day 18 – derived: a failed agent list only matters while there is no copy to show
+  const shownError = error ?? (agents === undefined && agentsError ? `Could not load agents: ${agentsError}` : undefined)
 
-  useEffect(() => {
-    // Day 17 – cleanup: abort the request if the header goes away first
-    const controller = new AbortController()
-    agentsApi
-      .list(controller.signal)
-      .then(setAgents)
-      .catch((err: unknown) => {
-        if (!isAbortError(err)) setError(`Could not load agents: ${getErrorMessage(err)}`)
-      })
-    return () => controller.abort()
-  }, [])
-
+  // Day 30 – OPTIMISTIC UPDATE: when `optimisticTicket` is given, the page shows it immediately and the PATCH runs behind it.
+  // If the server refuses, the ticket as it was before (`before`) is put back and a toast says why.
+  //
+  // When an optimistic update is appropriate:
+  //   • the action almost always succeeds (a status change by someone allowed to make it),
+  //   • the result is easy to predict on the client (only `status` changes),
+  //   • undoing it is cheap and harmless (put the old ticket back).
+  // When it is NOT:
+  //   • the server decides the outcome (validation, uniqueness: a new customer's email, a created ticket's id),
+  //   • the result depends on data the client doesn't have (a new id, a server-set date),
+  //   • a wrong guess is costly or hard to undo (a payment, a delete, an email sent).
+  // So the agent change and the creates in this app wait for the server.
+  //
   // Day 24 – CRUD "update" with PATCH: `changes` holds only the field that changed
-  async function save(next: Selection, changes: TicketChanges) {
-    // Show the new value at once; it stays only until the request ends
+  async function save(next: Selection, changes: TicketChanges, optimisticTicket?: TicketView) {
+    // The ticket as it is right now: what a rollback restores
+    const before = ticket
+    // Show the new value at once; `pending` stays only until the request ends
     setPending(next)
     setError(undefined)
+    if (optimisticTicket) onTicketChange(optimisticTicket)
     try {
-      onTicketChange(await ticketsApi.patch(ticket.id, changes))
+      onTicketChange(await ticketsApi.patch(before.id, changes))
     } catch (err) {
-      setError(describeError(err))
+      if (optimisticTicket) {
+        // Day 30 – rollback: the guess was wrong, so the page goes back to what the server last confirmed
+        onTicketChange(before)
+        showToast(`Status not changed: ${describeError(err)}`, 'error')
+      } else {
+        setError(describeError(err))
+      }
     } finally {
       // Day 25 – disabled actions: `isSaving` is true while `pending` is set, so both selects stay locked until here.
       // Clearing it shows the ticket again: the new one after a success, the unchanged one after a failure
@@ -71,7 +87,8 @@ export function TicketQuickChange({ ticket, onTicketChange }: TicketQuickChangeP
 
   function handleStatusChange(status: TicketStatus | undefined) {
     if (status === undefined || status === selection.status) return
-    void save({ ...selection, status }, { status })
+    // Day 1 – withStatus copies the ticket with the new status, which is what the page shows while the PATCH is on its way
+    void save({ ...selection, status }, { status }, withStatus(ticket, status))
   }
 
   function handleAgentChange(event: React.ChangeEvent<HTMLSelectElement>) {
@@ -113,9 +130,9 @@ export function TicketQuickChange({ ticket, onTicketChange }: TicketQuickChangeP
         </Field>
         {isSaving && <span className={styles.saving}>Saving…</span>}
       </fieldset>
-      {error && (
+      {shownError && (
         <p role="alert" className={styles.error}>
-          {error}
+          {shownError}
         </p>
       )}
     </div>

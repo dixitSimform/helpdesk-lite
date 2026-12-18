@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, FormEvent } from 'react'
 import { getErrorMessage, isApiError } from '../../../api/errors'
+import { queryCache } from '../../../api/queryCache'
 import { Button, Field } from '../../../shared/components'
 import type { SubmitState } from '../../../shared/types'
 import { getFieldIds } from '../../../shared/utils/fieldIds'
@@ -8,9 +9,9 @@ import { firstInvalidField, splitServerErrors } from '../../../shared/utils/vali
 import type { FieldErrors } from '../../../shared/utils/validation'
 import { useToast } from '../../ui'
 import { customersApi } from '../api/customersApi'
+import { CUSTOMERS_KEY } from '../hooks/useCustomers'
 import { useEmailAvailability } from '../hooks/useEmailAvailability'
 import type { EmailCheckStatus } from '../hooks/useEmailAvailability'
-import type { Customer } from '../types'
 import { validateCustomer } from '../utils/validateCustomer'
 import type { CustomerFormValues } from '../utils/validateCustomer'
 import styles from './AddCustomerForm.module.css'
@@ -23,11 +24,6 @@ const FIELD_ORDER: readonly FieldName[] = ['name', 'email', 'company']
 const EMPTY_VALUES: CustomerFormValues = { name: '', email: '', company: '' }
 const EMAIL_STATUS_ID = 'customer-email-status'
 
-interface AddCustomerFormProps {
-  // Day 8 – callback prop: the form hands the customer the SERVER sent back to its parent, which adds it to the list
-  onCreated: (customer: Customer) => void
-}
-
 // The short text under the email box for each state of the check ('taken' is shown as the field's error instead)
 function describeEmailStatus(status: EmailCheckStatus): string {
   if (status === 'checking') return 'Checking…'
@@ -36,7 +32,7 @@ function describeEmailStatus(status: EmailCheckStatus): string {
   return ''
 }
 
-export function AddCustomerForm({ onCreated }: AddCustomerFormProps) {
+export function AddCustomerForm() {
   // Day 13 – controlled inputs: one object holds every field
   const [values, setValues] = useState<CustomerFormValues>(EMPTY_VALUES)
   // Day 26 – form state: which fields the user has already visited. A client error only shows once its field is touched
@@ -98,13 +94,15 @@ export function AddCustomerForm({ onCreated }: AddCustomerFormProps) {
     setSubmitState({ status: 'submitting' })
     const company = values.company.trim()
     try {
-      const customer = await customersApi.create({
+      await customersApi.create({
         name: values.name.trim(),
         email: values.email.trim(),
         // Day 5 – optional property: an empty company is left out of the request instead of sent as ""
         ...(company ? { company } : {}),
       })
-      onCreated(customer)
+      // Day 30 – mutation: the cached customer list is now out of date. Invalidating marks it stale, and the list on the page
+      // refetches (showing "Updating…"). The same goes for any other screen that shows customers, the next time it opens
+      queryCache.invalidate(CUSTOMERS_KEY)
       setValues(EMPTY_VALUES)
       setTouched({})
       setServerErrors({})

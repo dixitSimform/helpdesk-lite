@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getErrorMessage, isAbortError } from '../../../api/errors'
-import { agentsApi } from '../../agents/api/agentsApi'
+import { useAgents } from '../../agents/hooks/useAgents'
 import type { Agent } from '../../agents/types'
 import { commentsApi } from '../../comments/api/commentsApi'
 import { CommentForm } from '../../comments/components/CommentForm'
@@ -12,14 +12,9 @@ import { formatRelative } from '../../../shared/utils/format'
 import { useTicketOutlet } from '../hooks/useTicketOutlet'
 import styles from './TicketOverviewPage.module.css'
 
-interface OverviewData {
-  comments: Comment[]
-  agents: Agent[]
-}
-
 interface Settled {
   requestKey: string
-  outcome: Exclude<AsyncState<OverviewData>, { status: 'loading' }>
+  outcome: Exclude<AsyncState<Comment[]>, { status: 'loading' }>
 }
 
 // Day 19 – index route: shown at /tickets/:ticketId itself, inside TicketLayoutPage's <Outlet />
@@ -32,14 +27,12 @@ export default function TicketOverviewPage() {
   const requestKey = `${ticket.id}:${reloadKey}`
 
   useEffect(() => {
-    // Day 17 – cleanup: cancel both requests if the user leaves the tab or the ticket changes
+    // Day 17 – cleanup: cancel the request if the user leaves the tab or the ticket changes
     const controller = new AbortController()
 
-    // Day 3 – Promise.all: both requests start at once and we wait for the slower one, so the total time is
-    // max(a, b) instead of a + b. If either fails, the whole thing rejects
-    Promise.all([commentsApi.list(ticket.id, controller.signal), agentsApi.list(controller.signal)])
-      // Day 3 – array destructuring: the results arrive in the same order as the promises
-      .then(([comments, agents]) => setSettled({ requestKey, outcome: { status: 'success', data: { comments, agents } } }))
+    commentsApi
+      .list(ticket.id, controller.signal)
+      .then((comments) => setSettled({ requestKey, outcome: { status: 'success', data: comments } }))
       .catch((err: unknown) => {
         if (isAbortError(err)) return
         setSettled({ requestKey, outcome: { status: 'error', message: getErrorMessage(err) } })
@@ -48,8 +41,16 @@ export default function TicketOverviewPage() {
     return () => controller.abort()
   }, [ticket.id, requestKey])
 
-  // Day 18 – "loading" is derived: a stored result for an older request means we are still waiting
-  const state: AsyncState<OverviewData> = settled?.requestKey === requestKey ? settled.outcome : { status: 'loading' }
+  // Day 30 – the agents (only needed to show each author's role) are cached server state. Comments are NOT cached: they change
+  // all the time and belong to one ticket, so this page keeps fetching them itself
+  const agents = useAgents()
+
+  // Day 18 – "loading" is derived: a stored result for an older request means we are still waiting. The first-ever visit also
+  // waits for the agents, so the role badges don't pop in afterwards. If the agents fail, the comments show without roles
+  const commentsState: AsyncState<Comment[]> =
+    settled?.requestKey === requestKey ? settled.outcome : { status: 'loading' }
+  const state: AsyncState<Comment[]> =
+    commentsState.status === 'success' && agents.isLoading ? { status: 'loading' } : commentsState
 
   // Day 11 – updating state from a child: the form hands over the comment the SERVER created (it includes the author,
   // taken from the token), and it is appended to the list we already have, with no second GET.
@@ -58,9 +59,8 @@ export default function TicketOverviewPage() {
   function handleCommentCreated(comment: Comment) {
     setSettled((current) => {
       if (current?.requestKey !== requestKey || current.outcome.status !== 'success') return current
-      const { comments, agents } = current.outcome.data
       // Day 1 – spread: a new array with the new comment last (the list is oldest first). The old one is never mutated
-      return { requestKey, outcome: { status: 'success', data: { comments: [...comments, comment], agents } } }
+      return { requestKey, outcome: { status: 'success', data: [...current.outcome.data, comment] } }
     })
   }
 
@@ -78,7 +78,7 @@ export default function TicketOverviewPage() {
         {state.status === 'error' && (
           <ErrorState message={state.message} onRetry={() => setReloadKey((key) => key + 1)} />
         )}
-        {state.status === 'success' && <CommentList comments={state.data.comments} agents={state.data.agents} />}
+        {state.status === 'success' && <CommentList comments={state.data} agents={agents.data ?? []} />}
         {/* Day 19 – key: a different ticket gets a fresh form, so a half-written comment never ends up on another ticket */}
         {state.status === 'success' && <CommentForm key={ticket.id} ticketId={ticket.id} onCreated={handleCommentCreated} />}
       </section>

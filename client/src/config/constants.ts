@@ -42,3 +42,8 @@ export const SORT_LABELS: Record<TicketSort, string> = {
 
 // Tickets per page in the list
 export const PAGE_SIZE = 8
+
+// Day 30 – stale times (ms) for the query cache: how long a copy counts as fresh before it is refetched in the background.
+// Agents almost never change; customers can be added by anyone at any time
+export const AGENTS_STALE_TIME = 5 * 60 * 1000
+export const CUSTOMERS_STALE_TIME = 30 * 1000
