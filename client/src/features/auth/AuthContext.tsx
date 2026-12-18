@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { setUnauthorizedHandler } from '../../api/client'
@@ -28,17 +29,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Day 15 – lazy initial state: with a stored token we start in 'checking' (it must be verified with the server first),
   // without one there is nothing to wait for. The function runs once, on the first render only
   const [state, setState] = useState<AuthState>(() => (getToken() ? { status: 'checking' } : { status: 'signedOut' }))
+  // Day 31 – the TanStack cache (tickets) is cleared when a session ends, just like the hand-made one below
+  const queryClient = useQueryClient()
 
   // Day 22 – 401 handling: the HTTP client calls this on any 401, and the token is already cleared by then
   useEffect(() => {
     setUnauthorizedHandler(() => {
       // Day 30 – an expired session ends like a logout, so the cached data goes too (see logout below)
       queryCache.clear()
+      queryClient.clear()
       setState({ status: 'signedOut', reason: 'expired' })
     })
     // Day 17 – cleanup: unregister when the provider unmounts
     return () => setUnauthorizedHandler(undefined)
-  }, [])
+  }, [queryClient])
 
   // Day 3, 17 – effect on mount: restore the session after a reload by asking the server who the stored token belongs to
   useEffect(() => {
@@ -79,8 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Day 30 – privacy: the cache is module-level, so it outlives this user's session. Without clearing it, the next person who
     // signs in on this browser tab would be shown the previous user's customers and agents until each list was refetched
     queryCache.clear()
+    // Day 31 – the same rule for TanStack Query: clear() drops every query and mutation, so the next user starts with an empty cache
+    queryClient.clear()
     setState({ status: 'signedOut' })
-  }, [])
+  }, [queryClient])
 
   // Day 29 – re-renders: React re-renders EVERY component that calls useAuth() whenever this object is a new one (compared
   // with Object.is), however deep it sits. Those are AppLayout, RequireAuth, RequireRole, DashboardPage, TicketListPage,

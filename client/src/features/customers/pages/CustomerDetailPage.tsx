@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { getErrorMessage } from '../../../api/errors'
 import { EmptyState, ErrorState, PageHeader, Pagination, Spinner } from '../../../shared/components'
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle'
 import { formatDate, pluralize } from '../../../shared/utils/format'
-import { TicketCard, useTickets } from '../../tickets'
+import { TicketCard, useTicketsQuery } from '../../tickets'
 import { useCustomer } from '../hooks/useCustomer'
 import { parseCustomerId } from '../utils/customerUtils'
 import styles from './CustomerDetailPage.module.css'
@@ -53,7 +54,7 @@ export default function CustomerDetailPage() {
         </div>
       </dl>
 
-      {/* Day 16 – Rules of Hooks: useTickets can't be called after the early returns above, and with an undefined id
+      {/* Day 16 – Rules of Hooks: useTicketsQuery can't be called after the early returns above, and with an undefined id
           it would load EVERY ticket. A child component only exists once we have a real customer, so the hook is safe there */}
       <CustomerTickets customerId={customer.id} />
     </>
@@ -67,7 +68,7 @@ interface CustomerTicketsProps {
 function CustomerTickets({ customerId }: CustomerTicketsProps) {
   const [page, setPage] = useState(1)
   // Day 22 – query param: GET /tickets?customerId=3. The same hook as the ticket list, only with a different filter
-  const { state, reload } = useTickets({ customerId, page, pageSize: TICKETS_PER_PAGE })
+  const { data, error, isPending, refetch } = useTicketsQuery({ customerId, page, pageSize: TICKETS_PER_PAGE })
 
   return (
     <section aria-labelledby="customer-tickets-heading">
@@ -75,25 +76,25 @@ function CustomerTickets({ customerId }: CustomerTicketsProps) {
         Tickets
       </h2>
 
-      {state.status === 'loading' && <Spinner label="Loading tickets…" />}
-      {state.status === 'error' && <ErrorState message={state.message} onRetry={reload} />}
+      {isPending && <Spinner label="Loading tickets…" />}
+      {!isPending && !data && <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />}
 
-      {state.status === 'success' && state.data.items.length === 0 && (
+      {data && data.items.length === 0 && (
         <EmptyState title="No tickets" description="This customer hasn't opened a ticket yet." />
       )}
 
-      {state.status === 'success' && state.data.items.length > 0 && (
+      {data && data.items.length > 0 && (
         <>
-          <p className={styles.summary}>{pluralize(state.data.total, 'ticket')}</p>
+          <p className={styles.summary}>{pluralize(data.total, 'ticket')}</p>
           <ul className={styles.list}>
             {/* Day 10 – reuse: the same TicketCard as the ticket list. Day 13 – the ticket id is the key */}
-            {state.data.items.map((ticket) => (
+            {data.items.map((ticket) => (
               <li key={ticket.id}>
                 <TicketCard ticket={ticket} />
               </li>
             ))}
           </ul>
-          <Pagination page={page} total={state.data.total} pageSize={TICKETS_PER_PAGE} onPageChange={setPage} />
+          <Pagination page={page} total={data.total} pageSize={TICKETS_PER_PAGE} onPageChange={setPage} />
         </>
       )}
     </section>

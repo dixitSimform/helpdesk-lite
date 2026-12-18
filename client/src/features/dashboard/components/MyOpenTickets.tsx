@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
+import { getErrorMessage } from '../../../api/errors'
 import { ErrorState, Spinner } from '../../../shared/components'
 import { pluralize } from '../../../shared/utils/format'
-import { PriorityBadge, useTickets } from '../../tickets'
+import { PriorityBadge, useTicketsQuery } from '../../tickets'
 import styles from './MyOpenTickets.module.css'
 
 interface MyOpenTicketsProps {
@@ -13,15 +14,17 @@ interface MyOpenTicketsProps {
 // How many tickets to preview; the "View all" link opens the full filtered list
 const PREVIEW_SIZE = 5
 
-// Day 10 – composition: one small card on the dashboard. Day 16 – it reuses the useTickets hook, so it gets the same
-// loading | error | success states as the ticket list for free
+// Day 10 – composition: one small card on the dashboard. Day 16 – it reuses the useTicketsQuery hook, so it gets the same caching and
+// the same loading | error | success handling as the ticket list for free
 export function MyOpenTickets({ agentId }: MyOpenTicketsProps) {
-  const { state, reload } = useTickets({ agentId, status: 'open', pageSize: PREVIEW_SIZE })
+  // Day 17 – the filters object is a new one on every render, which would be an infinite-fetch trap in a hand-written effect. Here it is
+  // harmless: the query key is compared by content
+  const { data, error, isPending, refetch } = useTicketsQuery({ agentId, status: 'open', pageSize: PREVIEW_SIZE })
 
-  if (state.status === 'loading') return <Spinner label="Loading your tickets…" />
-  if (state.status === 'error') return <ErrorState message={state.message} onRetry={reload} />
+  if (isPending) return <Spinner label="Loading your tickets…" />
+  if (!data) return <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />
 
-  const { items, total } = state.data
+  const { items, total } = data
   if (total === 0) return <p className={styles.empty}>Nothing open is assigned to you. Nice work.</p>
 
   return (

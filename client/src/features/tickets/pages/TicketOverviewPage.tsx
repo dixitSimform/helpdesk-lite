@@ -1,68 +1,38 @@
-import { useEffect, useState } from 'react'
-import { getErrorMessage, isAbortError } from '../../../api/errors'
+import { getErrorMessage } from '../../../api/errors'
 import { useAgents } from '../../agents/hooks/useAgents'
 import type { Agent } from '../../agents/types'
-import { commentsApi } from '../../comments/api/commentsApi'
 import { CommentForm } from '../../comments/components/CommentForm'
-import type { Comment } from '../../comments/types'
+import type { Comment, CreateCommentRequest } from '../../comments/types'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../../../shared/components'
-import type { AsyncState } from '../../../shared/types'
 import { findById } from '../../../shared/utils/array'
 import { formatRelative } from '../../../shared/utils/format'
+import { useAddComment } from '../hooks/ticketMutations'
+import { useTicketComments } from '../hooks/ticketQueries'
 import { useTicketOutlet } from '../hooks/useTicketOutlet'
 import styles from './TicketOverviewPage.module.css'
-
-interface Settled {
-  requestKey: string
-  outcome: Exclude<AsyncState<Comment[]>, { status: 'loading' }>
-}
 
 // Day 19 – index route: shown at /tickets/:ticketId itself, inside TicketLayoutPage's <Outlet />
 export default function TicketOverviewPage() {
   // Day 19 – the ticket comes from the layout's outlet context: no second request for it
   const { ticket } = useTicketOutlet()
 
-  const [settled, setSettled] = useState<Settled | undefined>(undefined)
-  const [reloadKey, setReloadKey] = useState(0)
-  const requestKey = `${ticket.id}:${reloadKey}`
+  // Day 31 – the comments are a query of their own, keyed by ticket id: leaving the tab and coming back shows them from the cache
+  // at once (and refetches them, since they are stale after 30 s). Posting a comment invalidates this key (see useAddComment)
+  const comments = useTicketComments(ticket.id)
+  // Day 31 – the mutation sends the comment and invalidates this key, so the list redraws itself. The form no longer hands the
+  // new comment up to this page (Step 19's `onCreated` callback is gone)
+  const addComment = useAddComment(ticket.id)
 
-  useEffect(() => {
-    // Day 17 – cleanup: cancel the request if the user leaves the tab or the ticket changes
-    const controller = new AbortController()
-
-    commentsApi
-      .list(ticket.id, controller.signal)
-      .then((comments) => setSettled({ requestKey, outcome: { status: 'success', data: comments } }))
-      .catch((err: unknown) => {
-        if (isAbortError(err)) return
-        setSettled({ requestKey, outcome: { status: 'error', message: getErrorMessage(err) } })
-      })
-
-    return () => controller.abort()
-  }, [ticket.id, requestKey])
-
-  // Day 30 – the agents (only needed to show each author's role) are cached server state. Comments are NOT cached: they change
-  // all the time and belong to one ticket, so this page keeps fetching them itself
+  // The form only needs to know "did it work" (it resolves or rejects), not what the server answered
+  async function handleAddComment(values: CreateCommentRequest): Promise<void> {
+    await addComment.mutateAsync(values)
+  }
+  // Day 30 – the agents (only needed to show each author's role) stay on the hand-made cache of Step 23, for comparison
   const agents = useAgents()
 
-  // Day 18 – "loading" is derived: a stored result for an older request means we are still waiting. The first-ever visit also
-  // waits for the agents, so the role badges don't pop in afterwards. If the agents fail, the comments show without roles
-  const commentsState: AsyncState<Comment[]> =
-    settled?.requestKey === requestKey ? settled.outcome : { status: 'loading' }
-  const state: AsyncState<Comment[]> =
-    commentsState.status === 'success' && agents.isLoading ? { status: 'loading' } : commentsState
-
-  // Day 11 – updating state from a child: the form hands over the comment the SERVER created (it includes the author,
-  // taken from the token), and it is appended to the list we already have, with no second GET.
-  // Day 27 – the updater checks the stored result still answers THIS request, so a comment that arrives after
-  // the user moved to another ticket (or reloaded the list) is not added to the wrong one
-  function handleCommentCreated(comment: Comment) {
-    setSettled((current) => {
-      if (current?.requestKey !== requestKey || current.outcome.status !== 'success') return current
-      // Day 1 – spread: a new array with the new comment last (the list is oldest first). The old one is never mutated
-      return { requestKey, outcome: { status: 'success', data: [...current.outcome.data, comment] } }
-    })
-  }
+  // Day 18 – "loading" is derived. The first-ever visit also waits for the agents, so the role badges don't pop in afterwards.
+  // If the agents fail, the comments show without roles
+  const isLoading = comments.isPending || (comments.isSuccess && agents.isLoading)
 
   return (
     <>
@@ -74,13 +44,13 @@ export default function TicketOverviewPage() {
         <h2 id="comments-heading" className={styles.heading}>
           Comments
         </h2>
-        {state.status === 'loading' && <Spinner label="Loading comments…" />}
-        {state.status === 'error' && (
-          <ErrorState message={state.message} onRetry={() => setReloadKey((key) => key + 1)} />
+        {isLoading && <Spinner label="Loading comments…" />}
+        {comments.isError && (
+          <ErrorState message={getErrorMessage(comments.error)} onRetry={() => void comments.refetch()} />
         )}
-        {state.status === 'success' && <CommentList comments={state.data} agents={agents.data ?? []} />}
+        {comments.isSuccess && !isLoading && <CommentList comments={comments.data} agents={agents.data ?? []} />}
         {/* Day 19 – key: a different ticket gets a fresh form, so a half-written comment never ends up on another ticket */}
-        {state.status === 'success' && <CommentForm key={ticket.id} ticketId={ticket.id} onCreated={handleCommentCreated} />}
+        {comments.isSuccess && !isLoading && <CommentForm key={ticket.id} onSubmit={handleAddComment} />}
       </section>
     </>
   )

@@ -6,8 +6,7 @@ import type { SubmitState } from '../../../shared/types'
 import { getFieldIds } from '../../../shared/utils/fieldIds'
 import { hasErrors } from '../../../shared/utils/validation'
 import { useToast } from '../../ui'
-import { commentsApi } from '../api/commentsApi'
-import type { Comment } from '../types'
+import type { CreateCommentRequest } from '../types'
 import { COMMENT_MAX_LENGTH, validateComment } from '../utils/validateComment'
 import type { CommentFormValues } from '../utils/validateComment'
 import styles from './CommentForm.module.css'
@@ -17,13 +16,13 @@ const BODY_ID = 'comment-body'
 const COUNTER_ID = 'comment-body-count'
 
 interface CommentFormProps {
-  ticketId: number
-  // Day 8 – callback prop: the form hands the comment the SERVER sent back to its parent, which adds it to the list
-  onCreated: (comment: Comment) => void
+  // Day 8 – callback prop: the page owns the mutation (like TicketForm's onSubmit), the form only says "send this". It rejects when the
+  // request fails, and the form shows the error and keeps the text. Day 31 – it resolves once the list shows the new comment
+  onSubmit: (values: CreateCommentRequest) => Promise<void>
 }
 
 // Day 27 – submission flow: idle → submitting → (toast and idle again | error), with every state shown to the user
-export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
+export function CommentForm({ onSubmit }: CommentFormProps) {
   const [values, setValues] = useState<CommentFormValues>(EMPTY_VALUES)
   const [touched, setTouched] = useState(false)
   // Day 27 – ONE state value says where the submission is. No separate isSaving / error / saved flags that could disagree
@@ -67,9 +66,8 @@ export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
 
     setSubmitState({ status: 'submitting' })
     try {
-      const comment = await commentsApi.create(ticketId, { body: values.body.trim(), internal: values.internal })
-      // Day 27 – success: the server's answer goes to the parent, then the form is cleared
-      onCreated(comment)
+      // Day 27 – success: this resolves once the comment is saved AND the list has been refetched, then the form is cleared
+      await onSubmit({ body: values.body.trim(), internal: values.internal })
       setValues(EMPTY_VALUES)
       setTouched(false)
       // Day 25 – success feedback: the toast says "added" (and disappears by itself), so the form is simply ready again

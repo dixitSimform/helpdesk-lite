@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { getErrorMessage, isAbortError, isApiError } from '../../../api/errors'
+import { getErrorMessage, isApiError } from '../../../api/errors'
 import { Button, ErrorState, PageHeader, Spinner } from '../../../shared/components'
 import { RequireRole } from '../../auth'
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle'
@@ -10,24 +9,10 @@ import { PriorityBadge } from '../components/PriorityBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { TicketNotFound } from '../components/TicketNotFound'
 import { TicketQuickChange } from '../components/TicketQuickChange'
+import { useTicketQuery } from '../hooks/ticketQueries'
 import type { TicketOutletContext } from '../hooks/useTicketOutlet'
-import { ticketsApi } from '../api/ticketsApi'
-import type { TicketView } from '../types'
 import { parseTicketId } from '../utils/ticketUtils'
 import styles from './TicketLayoutPage.module.css'
-
-// Day 25 – async states: the same loading | error | success, plus "not-found" for a 404 (a missing ticket is not a failure)
-type TicketState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'not-found' }
-  | { status: 'success'; data: TicketView }
-
-// A finished request, tagged with the request it answered (see the comment where `state` is derived)
-interface Settled {
-  requestKey: string
-  outcome: Exclude<TicketState, { status: 'loading' }>
-}
 
 // Day 19 – nested routes: this is a layout route. It draws the header and tabs once, <Outlet /> draws the matching child
 export default function TicketLayoutPage() {
@@ -38,58 +23,25 @@ export default function TicketLayoutPage() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [settled, setSettled] = useState<Settled | undefined>(undefined)
-  const [reloadKey, setReloadKey] = useState(0)
-  const requestKey = `${id}:${reloadKey}`
-
-  useEffect(() => {
-    // Day 22 – an invalid id (/tickets/abc) can never exist, so skip the request entirely
-    if (id === undefined) return
-
-    // Day 17 – cleanup: moving to another ticket or leaving the page cancels this request
-    const controller = new AbortController()
-
-    ticketsApi
-      .get(id, controller.signal)
-      .then((ticket) => setSettled({ requestKey, outcome: { status: 'success', data: ticket } }))
-      .catch((err: unknown) => {
-        if (isAbortError(err)) return
-        // Day 20 – the status code tells "this ticket doesn't exist" (404) apart from "something broke" (network, 500…)
-        if (isApiError(err) && err.status === 404) {
-          setSettled({ requestKey, outcome: { status: 'not-found' } })
-          return
-        }
-        setSettled({ requestKey, outcome: { status: 'error', message: getErrorMessage(err) } })
-      })
-
-    return () => controller.abort()
-  }, [id, requestKey])
-
-  // Day 18 – common mistake: calling setState('loading') inside the effect costs an extra render, so "loading" is derived.
-  // If the stored result answers an older request (another ticket, or before "Try again"), we are still waiting
-  let state: TicketState
-  if (id === undefined) state = { status: 'not-found' }
-  else if (settled?.requestKey === requestKey) state = settled.outcome
-  else state = { status: 'loading' }
+  // Day 31 – the ticket is cached server state. Every screen that asks for detail(id) shares one copy: the edit form, the quick
+  // change and a mutation all update it in the cache, and this page re-renders by itself. An invalid id (/tickets/abc) can never
+  // exist, so the hook sends no request for it
+  const query = useTicketQuery(id)
 
   // Day 15 – the title is a side effect, so it lives in a hook with cleanup. It must run before any early return below
-  useDocumentTitle(state.status === 'success' ? state.data.subject : undefined)
+  useDocumentTitle(query.data?.subject)
 
-  if (state.status === 'loading') return <Spinner label="Loading ticket…" />
-  if (state.status === 'not-found') return <TicketNotFound />
-  if (state.status === 'error') {
-    return <ErrorState message={state.message} onRetry={() => setReloadKey((key) => key + 1)} />
-  }
+  // Day 20 – the status code tells "this ticket doesn't exist" (404) apart from "something broke" (network, 500…).
+  // Day 31 – a 404 is not retried (see queryClient.ts), so "not found" appears at once
+  if (id === undefined || (query.isError && isApiError(query.error) && query.error.status === 404)) return <TicketNotFound />
+  if (query.isPending) return <Spinner label="Loading ticket…" />
+  // Day 30 – a failed background refresh keeps the ticket we already have on screen; the error takes over only when there is none
+  if (query.data === undefined) return <ErrorState message={getErrorMessage(query.error)} onRetry={() => void query.refetch()} />
 
-  const ticket = state.data
+  const ticket = query.data
   // Day 19 – the child routes receive the ticket through <Outlet context>, so they don't fetch it a second time.
   // `satisfies` checks the object has exactly the shape useTicketOutlet() promises
-  // Day 19 – the child also gets a function, so it can send a result back up to the state that lives here
-  function handleTicketChange(changed: TicketView) {
-    setSettled({ requestKey, outcome: { status: 'success', data: changed } })
-  }
-
-  const outletContext = { ticket, onTicketChange: handleTicketChange } satisfies TicketOutletContext
+  const outletContext = { ticket } satisfies TicketOutletContext
 
   // Day 20 – navigate(-1) is the browser's Back button. A page opened directly (new tab) has nothing to go back to,
   // and React Router marks that first entry with the key "default", so go to the list instead
@@ -141,7 +93,7 @@ export default function TicketLayoutPage() {
       </dl>
 
       {/* Day 24 – quick change: PATCH from the header, without opening the Edit form */}
-      <TicketQuickChange ticket={ticket} onTicketChange={handleTicketChange} />
+      <TicketQuickChange ticket={ticket} />
 
       {/* Day 12 – conditional rendering by role: only an admin sees Delete. This is tidiness, not security:
           the server answers 403 to anyone else (Day 22) */}

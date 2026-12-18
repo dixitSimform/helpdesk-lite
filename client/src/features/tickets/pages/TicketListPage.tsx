@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { getErrorMessage } from '../../../api/errors'
 import type { Paginated } from '../../../api/types'
 import {
   CATEGORY_LABELS,
@@ -25,10 +26,10 @@ import {
 import { useDebounce } from '../../../shared/hooks/useDebounce'
 import { pluralize } from '../../../shared/utils/format'
 import { useAuth } from '../../auth'
-import { ticketsApi } from '../api/ticketsApi'
 import { BulkActionsBar } from '../components/BulkActionsBar'
 import { TicketCard } from '../components/TicketCard'
-import { useTickets } from '../hooks/useTickets'
+import { usePatchTicket } from '../hooks/ticketMutations'
+import { useTicketsQuery } from '../hooks/ticketQueries'
 import type { TicketFilters, TicketStatus, TicketView } from '../types'
 import { MAX_SEARCH_LENGTH, parseTicketFilters, toSearchParams } from '../utils/ticketFilters'
 import { countByStatus } from '../utils/ticketUtils'
@@ -48,8 +49,11 @@ export default function TicketListPage() {
   // `filters` object between renders (e.g. while the user types in the search box) instead of building a new one each time
   const filters = useMemo(() => parseTicketFilters(searchParams), [searchParams])
 
-  // Day 16 – custom hook: all the fetching, cancelling and reloading lives in useTickets
-  const { state, reload } = useTickets(filters)
+  // Day 31 – useQuery: the page for these filters, cached under its own key. Going back to a page already seen shows it at once (and
+  // refetches it when stale). Day 30 – `isPlaceholderData` is true while page 1 stays on screen as page 2 loads
+  const { data: page, isPending, isError, isFetching, error, refetch } = useTicketsQuery(filters)
+  // Day 31 – the PATCH mutation, shared with the quick change on the detail page (same optimistic update, same rollback)
+  const patchTicket = usePatchTicket()
 
   // Day 29 – Context consumer: "who am I" for the "Assigned to me" filter comes from useAuth(), not from props
   const { state: auth } = useAuth()
@@ -124,14 +128,15 @@ export default function TicketListPage() {
   }
 
   // Day 3 – Promise.allSettled: unlike Promise.all it never rejects, it waits for EVERY request and reports each outcome,
-  // so one failed ticket does not hide the others. Day 24 – each ticket gets its own PATCH with only the status
+  // so one failed ticket does not hide the others. Day 24 – each ticket gets its own PATCH with only the status.
+  // Day 30 – every ticket changes on screen at once (optimistic); one that fails is put back, and the list is refetched when the
+  // last PATCH is done, so there is no manual reload here any more
   async function applyBulkStatus(status: TicketStatus) {
     setBulkState({ status: 'applying' })
-    const results = await Promise.allSettled([...selectedIds].map((id) => ticketsApi.patch(id, { status })))
+    const results = await Promise.allSettled([...selectedIds].map((id) => patchTicket.mutateAsync({ id, changes: { status } })))
     const updated = results.filter((result) => result.status === 'fulfilled').length
     setBulkState({ status: 'done', updated, failed: results.length - updated })
     setSelectedIds(new Set())
-    reload()
   }
 
   // Day 12 – derived value: no useState needed, it follows from the filters
@@ -232,24 +237,26 @@ export default function TicketListPage() {
         </p>
       )}
 
-      {/* Day 12 – conditional rendering: exactly one branch of the union is drawn. TypeScript narrows `state` in each */}
-      {state.status === 'loading' && <Spinner label="Loading tickets…" />}
+      {/* Day 12 – conditional rendering: one branch is drawn. Day 30 – a spinner only while there is nothing to show; an error
+          takes over only when there is no earlier copy of the page to keep showing */}
+      {isPending && <Spinner label="Loading tickets…" />}
 
-      {state.status === 'error' && <ErrorState message={state.message} onRetry={reload} />}
+      {isError && !page && <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />}
 
-      {state.status === 'success' && (
+      {page && (
         <>
           <TicketList
-            page={state.data}
+            page={page}
+            isFetching={isFetching}
             hasActiveFilters={hasActiveFilters}
             selectedIds={selectedIds}
             onToggle={toggleSelected}
           />
           <Pagination
             page={filters.page ?? 1}
-            total={state.data.total}
-            pageSize={state.data.pageSize || PAGE_SIZE}
-            onPageChange={(page) => updateFilters({ page })}
+            total={page.total}
+            pageSize={page.pageSize || PAGE_SIZE}
+            onPageChange={(pageNumber) => updateFilters({ page: pageNumber })}
           />
         </>
       )}
@@ -259,13 +266,15 @@ export default function TicketListPage() {
 
 interface TicketListProps {
   page: Paginated<TicketView>
+  // Day 30 – a refresh is running behind the list that is on screen
+  isFetching: boolean
   hasActiveFilters: boolean
   // Day 28 – props down, events up: the list only passes the selection on to each card
   selectedIds: ReadonlySet<number>
   onToggle: (ticketId: number) => void
 }
 
-function TicketList({ page, hasActiveFilters, selectedIds, onToggle }: TicketListProps) {
+function TicketList({ page, isFetching, hasActiveFilters, selectedIds, onToggle }: TicketListProps) {
   const { items, total } = page
 
   if (items.length === 0) {
@@ -286,6 +295,11 @@ function TicketList({ page, hasActiveFilters, selectedIds, onToggle }: TicketLis
     <>
       <p className={styles.summary}>
         Showing {items.length} of {pluralize(total, 'ticket')} · {openCount} open · {overdueCount} overdue on this page
+        {/* Day 30 – isFetching: the list stays on screen while it refreshes. The live region is always in the page, so screen readers
+            announce the text when it appears */}
+        <span role="status" className={styles.updating}>
+          {isFetching ? 'Updating…' : ''}
+        </span>
       </p>
       <ul className={styles.list}>
         {/* Day 13 – map + key: the id is stable and unique, so React can match each card to its ticket between renders */}
