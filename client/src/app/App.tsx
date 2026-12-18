@@ -1,13 +1,12 @@
-import { AuthProvider } from '../features/auth'
+import { AppProviders } from './providers'
 import { AppRoutes } from './routes'
 
-// Day 21 – organization: App only wires things together; the route table lives in routes.tsx
+// Day 21 – organization: App only wires things together; the providers live in providers.tsx, the route table in routes.tsx
 function App() {
   return (
-    // Day 29 – Context: everything below can call useAuth(); the provider sits above the router's pages
-    <AuthProvider>
+    <AppProviders>
       <AppRoutes />
-    </AuthProvider>
+    </AppProviders>
   )
 }
 

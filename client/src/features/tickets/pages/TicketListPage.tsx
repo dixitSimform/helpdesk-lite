@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import type { Paginated } from '../../../api/types'
 import {
   CATEGORY_LABELS,
@@ -24,13 +24,14 @@ import {
 } from '../../../shared/components'
 import { useDebounce } from '../../../shared/hooks/useDebounce'
 import { pluralize } from '../../../shared/utils/format'
+import { useAuth } from '../../auth'
 import { ticketsApi } from '../api/ticketsApi'
 import { BulkActionsBar } from '../components/BulkActionsBar'
 import { TicketCard } from '../components/TicketCard'
 import { useTickets } from '../hooks/useTickets'
 import type { TicketFilters, TicketStatus, TicketView } from '../types'
 import { MAX_SEARCH_LENGTH, parseTicketFilters, toSearchParams } from '../utils/ticketFilters'
-import { countByStatus, readNotice } from '../utils/ticketUtils'
+import { countByStatus } from '../utils/ticketUtils'
 import styles from './TicketListPage.module.css'
 
 // Day 28 – one union for the bulk update: it is idle, running, or finished with a count of each outcome
@@ -42,16 +43,6 @@ export default function TicketListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   // Day 20 – programmatic navigation: the "New ticket" button sends the user to the form
   const navigate = useNavigate()
-  const location = useLocation()
-
-  // Day 20 – router state: a one-time message from another page ("Ticket deleted"). useState keeps it while this page is
-  // open; the effect below wipes it from the history entry so a reload doesn't show it again
-  const [notice] = useState(() => readNotice(location.state))
-  useEffect(() => {
-    if (readNotice(location.state) !== undefined) {
-      navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
-    }
-  }, [location.state, location.pathname, location.search, navigate])
 
   // Day 15 – useMemo: parsing is cheap, but `searchParams` only changes when the URL does. Memoizing keeps the same
   // `filters` object between renders (e.g. while the user types in the search box) instead of building a new one each time
@@ -59,6 +50,10 @@ export default function TicketListPage() {
 
   // Day 16 – custom hook: all the fetching, cancelling and reloading lives in useTickets
   const { state, reload } = useTickets(filters)
+
+  // Day 29 – Context consumer: "who am I" for the "Assigned to me" filter comes from useAuth(), not from props
+  const { state: auth } = useAuth()
+  const myId = auth.status === 'signedIn' ? auth.user.id : undefined
 
   // Day 13 – controlled input: what the user has typed. It is local state because it changes on every keystroke,
   // while the URL (and the API request) should only change once typing stops
@@ -140,7 +135,9 @@ export default function TicketListPage() {
   }
 
   // Day 12 – derived value: no useState needed, it follows from the filters
-  const hasActiveFilters = Boolean(filters.status || filters.priority || filters.category || filters.q || filters.sort)
+  const hasActiveFilters = Boolean(
+    filters.status || filters.priority || filters.category || filters.agentId || filters.q || filters.sort,
+  )
 
   return (
     <>
@@ -149,12 +146,6 @@ export default function TicketListPage() {
         description="Search, filter and sort all tickets."
         actions={<Button onClick={() => navigate('/tickets/new')}>New ticket</Button>}
       />
-
-      {notice && (
-        <p role="status" className={styles.notice}>
-          {notice}
-        </p>
-      )}
 
       <div className={styles.filters}>
         <Field label="Search" htmlFor="ticket-search">
@@ -207,6 +198,17 @@ export default function TicketListPage() {
             onChange={(sort) => updateFilters({ sort })}
           />
         </Field>
+        {/* Day 20 – query params: the checkbox is just a view of the URL: checked = "?agentId=<my id>" is there. Ticking it writes the URL,
+            so the filter survives a reload and can be shared. Day 13 – controlled input */}
+        <label className={styles.assignedToMe}>
+          <input
+            type="checkbox"
+            checked={myId !== undefined && filters.agentId === myId}
+            disabled={myId === undefined}
+            onChange={(event) => updateFilters({ agentId: event.target.checked ? myId : undefined })}
+          />
+          Assigned to me
+        </label>
         <div className={styles.clear}>
           <Button variant="ghost" disabled={!hasActiveFilters} onClick={clearFilters}>
             Clear filters

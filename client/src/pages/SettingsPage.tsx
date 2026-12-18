@@ -1,6 +1,59 @@
-import { PageHeader } from '../shared/components'
+import { Badge, Card, PageHeader } from '../shared/components'
+import { formatDate } from '../shared/utils/format'
+import { useAuth } from '../features/auth'
+import { useTheme } from '../features/ui'
+import styles from './SettingsPage.module.css'
 
-// Day 9 – components: a page is just a component that a route renders. Placeholder until Step 22
+// Day 9 – components: a page is just a component that a route renders
 export default function SettingsPage() {
-  return <PageHeader title="Settings" description="Placeholder page." />
+  // Day 29 – Context consumers: the profile comes from AuthContext, the theme from ThemeContext. No props, no fetching
+  const { state: auth } = useAuth()
+  const { theme, setTheme } = useTheme()
+
+  return (
+    <>
+      <PageHeader title="Settings" description="Your profile and how the app looks." />
+
+      <div className={styles.sections}>
+        <Card title="Profile">
+          {/* Day 12 – conditional rendering: `user` exists only once the auth state is narrowed to 'signedIn' */}
+          {auth.status === 'signedIn' && (
+            <dl className={styles.profile}>
+              <div>
+                <dt>Name</dt>
+                <dd>{auth.user.name}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{auth.user.email}</dd>
+              </div>
+              <div>
+                <dt>Role</dt>
+                <dd>
+                  <Badge tone={auth.user.role === 'admin' ? 'info' : 'neutral'}>{auth.user.role}</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt>Member since</dt>
+                <dd>{formatDate(auth.user.createdAt)}</dd>
+              </div>
+            </dl>
+          )}
+        </Card>
+
+        <Card title="Appearance">
+          {/* Day 13 – controlled input: the checkbox shows the context's value and asks the context to change it.
+              Day 9 – accessibility: wrapping the input in its <label> connects them */}
+          <label className={styles.option}>
+            <input
+              type="checkbox"
+              checked={theme === 'dark'}
+              onChange={(event) => setTheme(event.target.checked ? 'dark' : 'light')}
+            />
+            Dark theme
+          </label>
+        </Card>
+      </div>
+    </>
+  )
 }

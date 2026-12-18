@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import { PageHeader } from '../../../shared/components'
 import { useAuth } from '../../auth'
+import { useToast } from '../../ui'
 import { ticketsApi } from '../api/ticketsApi'
 import { TicketForm } from '../components/TicketForm'
 import type { TicketFormValues } from '../types'
@@ -9,6 +10,8 @@ import type { TicketFormValues } from '../types'
 export default function TicketNewPage() {
   const navigate = useNavigate()
   const { state: auth } = useAuth()
+  // Day 29 – Context consumer: the toast belongs to the app, not to this page, so it survives the redirect below
+  const { showToast } = useToast()
 
   // Day 29 – Context: the form starts with the signed-in agent as the assignee (the page is behind RequireAuth)
   const initialValues: TicketFormValues = {
@@ -26,9 +29,9 @@ export default function TicketNewPage() {
   // (field errors under the fields, anything else in its banner) and keeps the user's values
   async function handleSubmit(values: TicketFormValues): Promise<void> {
     const ticket = await ticketsApi.create(values)
-    // Day 20 – navigate with router state: `notice` travels with this one history entry, not in the URL.
-    // The detail page reads it once to show "Ticket created"
-    navigate(`/tickets/${ticket.id}`, { state: { notice: 'Ticket created' } })
+    // Day 25 – success feedback: a toast, shown from the page that is about to be left
+    showToast('Ticket created')
+    navigate(`/tickets/${ticket.id}`)
   }
 
   return (

@@ -6,6 +6,7 @@ import type { AsyncState } from '../../../shared/types'
 import { useAuth } from '../../auth'
 import { ticketsApi } from '../../tickets'
 import type { TicketStats } from '../../tickets'
+import { MyOpenTickets } from '../components/MyOpenTickets'
 import { StatCard } from '../components/StatCard'
 import styles from './DashboardPage.module.css'
 
@@ -60,6 +61,16 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title="Dashboard" description={greeting} />
+
+      {/* Day 29 – Context: this card depends on WHO is signed in, so the numbers change when another agent signs in.
+          Day 12 – conditional rendering: the id only exists once the auth state is narrowed to 'signedIn' */}
+      {auth.status === 'signedIn' && (
+        <div className={styles.mine}>
+          <Card title="My open tickets">
+            <MyOpenTickets agentId={auth.user.id} />
+          </Card>
+        </div>
+      )}
 
       {state.status === 'loading' && <Spinner label="Loading dashboard…" />}
 

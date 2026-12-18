@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { setUnauthorizedHandler } from '../../api/client'
 import { setToken, clearToken, getToken } from '../../api/tokenStorage'
@@ -22,7 +22,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 // Day 29 – why auth suits Context: almost every component needs "who is signed in" (header, route guards, admin-only buttons),
-// it changes rarely, and passing it down as props through every layer would be noise. Step 22 reviews this properly.
+// it changes rarely, and passing it down as props through every layer would be noise
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Day 15 – lazy initial state: with a stored token we start in 'checking' (it must be verified with the server first),
   // without one there is nothing to wait for. The function runs once, on the first render only
@@ -53,29 +53,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [])
 
+  // Day 16 – useCallback: the functions only use setState (which React guarantees never changes) and imports, so they are
+  // created once. Without it every render of the provider makes three new functions, and the memoised `value` below would be new too.
   // Errors (wrong password, duplicate email…) are not caught here: the form that called login() shows them
-  async function login(email: string, password: string): Promise<void> {
+  const login = useCallback(async (email: string, password: string): Promise<void> => {
     const { accessToken, user } = await authApi.login({ email, password })
     // Day 22 – the token is kept in localStorage, so request() can attach it to every later call
     setToken(accessToken)
     setState({ status: 'signedIn', user })
-  }
+  }, [])
 
-  async function register(values: RegisterRequest): Promise<void> {
+  const register = useCallback(async (values: RegisterRequest): Promise<void> => {
     const { accessToken, user } = await authApi.register(values)
     setToken(accessToken)
     setState({ status: 'signedIn', user })
-  }
+  }, [])
 
-  function logout(): void {
+  const logout = useCallback((): void => {
     clearToken()
     setState({ status: 'signedOut' })
-  }
+  }, [])
 
-  return <AuthContext.Provider value={{ state, login, register, logout }}>{children}</AuthContext.Provider>
+  // Day 29 – re-renders: React re-renders EVERY component that calls useAuth() whenever this object is a new one (compared
+  // with Object.is), however deep it sits. Those are AppLayout, RequireAuth, RequireRole, DashboardPage, TicketListPage,
+  // TicketNewPage, SettingsPage, LoginPage and RegisterPage. They should re-render when `state` changes (sign in, sign out, a 401),
+  // and only then. Day 15 – useMemo keeps the SAME object while `state` is unchanged, so a re-render of AuthProvider
+  // itself (e.g. its parent re-rendering) no longer drags all of them along. The functions are stable, so `state` is the only dependency
+  const value = useMemo(() => ({ state, login, register, logout }), [state, login, register, logout])
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
-// Day 16 – custom hook: components call useAuth() instead of useContext(AuthContext) and never see `undefined`
+// Day 16 – custom hook: components call useAuth() instead of useContext(AuthContext) and never see `undefined`.
+// Day 29 – it throws outside <AuthProvider>: a forgotten provider fails loudly, instead of every consumer crashing later on `undefined.state`
 // eslint-disable-next-line react/only-export-components -- the hook and its provider belong together
 export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext)

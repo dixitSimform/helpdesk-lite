@@ -6,6 +6,7 @@ import type { SubmitState } from '../../../shared/types'
 import { getFieldIds } from '../../../shared/utils/fieldIds'
 import { firstInvalidField, splitServerErrors } from '../../../shared/utils/validation'
 import type { FieldErrors } from '../../../shared/utils/validation'
+import { useToast } from '../../ui'
 import { customersApi } from '../api/customersApi'
 import { useEmailAvailability } from '../hooks/useEmailAvailability'
 import type { EmailCheckStatus } from '../hooks/useEmailAvailability'
@@ -44,6 +45,8 @@ export function AddCustomerForm({ onCreated }: AddCustomerFormProps) {
   const [serverErrors, setServerErrors] = useState<FieldErrors<CustomerFormValues>>({})
   // Day 27 – ONE state value says where the submission is
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' })
+  // Day 29 – Context consumer: the success message is a toast
+  const { showToast } = useToast()
   // Day 15 – useRef: a handle on each input so an invalid submit can move the focus to the first bad one
   const inputRefs = useRef<Partial<Record<FieldName, HTMLInputElement | null>>>({})
 
@@ -105,7 +108,9 @@ export function AddCustomerForm({ onCreated }: AddCustomerFormProps) {
       setValues(EMPTY_VALUES)
       setTouched({})
       setServerErrors({})
-      setSubmitState({ status: 'success' })
+      // Day 25 – success feedback: the toast says "added" (and disappears by itself), so the form is simply ready again
+      showToast('Customer added')
+      setSubmitState({ status: 'idle' })
     } catch (err) {
       // Day 22 – 409 Conflict: the check said "Available", but someone took the email before we sent the form.
       // The server's fieldErrors say which field is wrong, so the message appears under that field
@@ -197,11 +202,6 @@ export function AddCustomerForm({ onCreated }: AddCustomerFormProps) {
         {isSubmitting ? 'Adding…' : 'Add customer'}
       </Button>
 
-      {submitState.status === 'success' && (
-        <p role="status" className={styles.success}>
-          Customer added
-        </p>
-      )}
       {submitState.status === 'error' && (
         <p role="alert" className={styles.error}>
           {submitState.message}

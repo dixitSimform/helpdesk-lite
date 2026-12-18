@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { getErrorMessage, isApiError } from '../../../api/errors'
 import { ConfirmButton } from '../../../shared/components'
+import { useToast } from '../../ui'
 import { ticketsApi } from '../api/ticketsApi'
 import styles from './TicketControls.module.css'
 
@@ -11,6 +12,7 @@ interface DeleteTicketButtonProps {
 
 export function DeleteTicketButton({ ticketId }: DeleteTicketButtonProps) {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
@@ -20,8 +22,10 @@ export function DeleteTicketButton({ ticketId }: DeleteTicketButtonProps) {
     setError(undefined)
     try {
       await ticketsApi.remove(ticketId)
-      // Day 20 – the ticket page no longer exists, so go to the list, with a one-time message in the router state
-      navigate('/tickets', { state: { notice: 'Ticket deleted' } })
+      // Day 20 – the ticket page no longer exists, so go to the list. Day 25 – the toast outlives this page, so it is still
+      // on screen after the redirect (this component is unmounted by then)
+      showToast('Ticket deleted')
+      navigate('/tickets')
     } catch (err) {
       // Day 22 – 403 = signed in but not allowed. The user stays signed in; only this action is refused
       setError(isApiError(err) && err.status === 403 ? 'Only admins can delete tickets' : getErrorMessage(err))

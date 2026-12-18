@@ -3,12 +3,14 @@ import { Card } from '../../../shared/components'
 import { toFormValues } from '../api/mappers'
 import { ticketsApi } from '../api/ticketsApi'
 import { TicketForm } from '../components/TicketForm'
+import { useToast } from '../../ui'
 import { useTicketOutlet } from '../hooks/useTicketOutlet'
 import type { TicketFormValues } from '../types'
 
 // Day 19 – child route: shown at /tickets/:ticketId/edit, in the same layout as the overview
 export default function TicketEditPage() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   // Day 19 – the ticket and the way to hand a changed one back both come from the layout's outlet context
   const { ticket, onTicketChange } = useTicketOutlet()
 
@@ -21,8 +23,9 @@ export default function TicketEditPage() {
     const updated = await ticketsApi.replace(ticket.id, { ...values, status: ticket.status })
     // Day 19 – replace the layout's copy with the server's answer, so the header shows the new values at once
     onTicketChange(updated)
-    // Day 20 – navigate with router state: the overview (same layout) shows "Ticket updated" once
-    navigate(`/tickets/${ticket.id}`, { state: { notice: 'Ticket updated' } })
+    // Day 25 – success feedback: a toast (Day 29 – from ToastContext), then back to the overview
+    showToast('Ticket updated')
+    navigate(`/tickets/${ticket.id}`)
   }
 
   return (

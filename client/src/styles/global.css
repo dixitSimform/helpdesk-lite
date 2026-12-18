@@ -1,4 +1,4 @@
-/* Day 9 – styles: colours live in CSS variables, so Step 22's theme switch only has to change these values */
+/* Day 9 – styles: colours live in CSS variables, so the theme switch (Day 29) only has to change these values */
 :root {
   --color-bg: #f4f6f9;
   --color-surface: #ffffff;
@@ -19,6 +19,7 @@
   --color-info-bg: #e2eefb;
   --color-neutral-bg: #e9edf2;
   --color-focus: #f29900;
+  --color-shadow: rgba(27, 36, 48, 0.18);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -29,6 +30,32 @@
 
   --radius: 6px;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Day 29 – theme: ThemeProvider sets data-theme="dark" on <html>. `:root[data-theme='dark']` is more specific than `:root`,
+   so these values win. No component changes: they all read the variables */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #11161d;
+  --color-surface: #1a212b;
+  --color-text: #e6eaf0;
+  --color-text-muted: #9aa5b5;
+  --color-border: #33404f;
+  --color-primary: #6b9bff;
+  --color-primary-hover: #8ab0ff;
+  --color-primary-contrast: #0d1b3a;
+  --color-danger: #ff8a80;
+  --color-danger-hover: #ffa8a0;
+  --color-danger-bg: #3a1c1c;
+  --color-success: #6fd397;
+  --color-success-bg: #163324;
+  --color-warning: #f0c15a;
+  --color-warning-bg: #3a2c0e;
+  --color-info: #7db8f2;
+  --color-info-bg: #14283f;
+  --color-neutral-bg: #2a3340;
+  --color-focus: #ffb84d;
+  --color-shadow: rgba(0, 0, 0, 0.5);
 }
 
 *,

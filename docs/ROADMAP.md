@@ -31,7 +31,7 @@ A support-ticket tracker with a **React** client and a **NestJS + Prisma + SQLit
 | 19 | Comments & the submission flow | 6, **27** | Done |
 | 20 | Customers & async validation ✅ *Module 5 milestone* | 16, 17, **27** | Done |
 | 21 | State ownership refactor | **28** | Done |
-| 22 | Context: auth review, theme, toasts | **29** | Not started |
+| 22 | Context: auth review, theme, toasts | **29** | Done |
 | 23 | Hand-made cache, stale data & optimistic update | 17, **30** | Not started |
 | 24 | TanStack Query refactor ✅ *Module 6 milestone* | **30, 31** | Not started |
 | 25 | Zustand awareness, state decisions & README | **31** | Not started |

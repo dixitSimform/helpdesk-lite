@@ -1,6 +1,6 @@
 # HelpDesk Lite — state map
 
-**Day 28.** Every piece of client state as of Step 21, with who owns it and why. Written from the code, not from memory.
+**Day 28, updated in Step 22 (Day 29).** Every piece of client state as of Step 22, with who owns it and why. Written from the code, not from memory.
 
 **The kinds**
 
@@ -23,7 +23,9 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 
 | State | Kind | Owner | Read by | Why it lives there |
 |---|---|---|---|---|
-| `AuthState` (`checking` / `signedOut` / `signedIn` + user) | auth | `AuthProvider` (`useState`) | `RequireAuth`, `RequireRole` (used by `TicketLayoutPage`), `AppLayout`, `LoginPage`, `RegisterPage`, `DashboardPage`, `TicketNewPage` | Almost every screen needs "who is signed in", and passing it as props through every layer would be noise. It changes rarely (sign in, sign out, 401) |
+| `AuthState` (`checking` / `signedOut` / `signedIn` + user) | auth | `AuthProvider` (`useState`), shared through **Context** | `RequireAuth`, `RequireRole` (used by `TicketLayoutPage`), `AppLayout`, `LoginPage`, `RegisterPage`, `DashboardPage`, `TicketListPage` ("Assigned to me"), `TicketNewPage`, `SettingsPage` | Almost every screen needs "who is signed in", and passing it as props through every layer would be noise. It changes rarely (sign in, sign out, 401). The context value is memoised (`useMemo`, with `useCallback` functions), so a consumer re-renders only when `state` changes |
+| `theme` (`'light'` / `'dark'`) | local UI, shared through **Context** | `ThemeProvider` (`useState`), saved in `localStorage` | `SettingsPage` (the toggle). Everything else reads it through the CSS variables that `data-theme` on `<html>` switches | Set in one place, shown everywhere, so props would not do. Not React state for the *colours*: no component re-renders to restyle itself |
+| `toasts` (`{ id, message, tone }[]`) | local UI, shared through **Context** | `ToastProvider` (`useState`) | `ToastItem` (one per toast, each with its own timer). Components only *call* `showToast` | Any page may need to say "saved", and the message must outlive the page that asked (a toast shown just before a redirect). `showToast` is stable, so callers do not re-render when a toast appears |
 | Access token | auth | `localStorage` (via `tokenStorage.ts`) | `request()` on every call, `AuthProvider` on start-up | Not React state: nothing needs to *re-render* when it is read. It must survive a reload, so React memory is not enough |
 | Redirect target `from` | URL (router state) | `RequireAuth` → `<Navigate state>` | `LoginPage` | It exists only for one hop, "sign in, then go back". The router carries it; no variable of ours does |
 | Dev flags (`simulate`, `skipValidation`) | local UI | `DevPanel` (`useState`) **and** `localStorage` | `DevPanel` (state); `request()` and the forms (storage) | Storage is the source other code reads; the state only makes the checkbox redraw. See "Checked and kept" below |
@@ -32,16 +34,16 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 
 | State | Kind | Owner | Read by | Why it lives there |
 |---|---|---|---|---|
-| `status`, `priority`, `category`, `sort`, `q`, `page` | **URL** | The address (`useSearchParams`) | `TicketListPage`, `useTickets` | A filtered list must be linkable, survive a reload and work with Back. State would lose all three |
+| `status`, `priority`, `category`, `agentId`, `sort`, `q`, `page` | **URL** | The address (`useSearchParams`) | `TicketListPage`, `useTickets` | A filtered list must be linkable, survive a reload and work with Back. State would lose all three |
 | `filters` *(derived)* | derived | `useMemo(parseTicketFilters(searchParams))` | `TicketListPage`, `useTickets` | A typed view of the URL. Never stored, so it cannot disagree with the address |
 | `searchText` | form (draft) | `TicketListPage` (`useState`) | The search `<input>`, `useDebounce` | Changes on every keystroke. The URL (and the request) must change only when typing stops, so the draft and the committed value are *meant* to differ |
 | `debouncedSearch` | local UI | `useDebounce` (`useState`) | `TicketListPage` effect | The delayed copy of `searchText` that decides *when* to write the URL |
 | `lastWrittenQ` | local UI | `useRef` | Two effects in `TicketListPage` | A ref, not state: it only tells "my own URL write" from "Back/Forward", and no screen depends on it, so changing it must not re-render |
-| `notice` | local UI | `TicketListPage` (`useState`) | The notice `<p>` | Read once from router state, then wiped from the history entry, so a reload does not show it again |
 | **`selectedIds`** (`Set<number>`) | local UI, **lifted** | `TicketListPage` (`useState`) | Every `TicketCard` (ticked?), `BulkActionsBar` (count), `applyBulkStatus` (which ids) | Three siblings need it, so it lives in their lowest common parent. Ids, not tickets, so it never goes stale |
 | **`bulkState`** (`idle` / `applying` / `done`) | local UI | `TicketListPage` (`useState`) | `BulkActionsBar` (disabled while applying), the result message | One union instead of `isApplying` + `updated` + `failed` flags that could disagree |
 | `lastFiltersKey` | local UI | `TicketListPage` (`useState`) | The "clear selection when the URL changes" check | The previous URL, kept only to notice that it changed |
 | Chosen status in the bar | local UI | `BulkActionsBar` (`useState`) | `BulkActionsBar` only | Nobody else reads it, so it is **not** lifted |
+| "Assigned to me" checked? *(derived)* | derived | `filters.agentId === myId`, computed during render | The checkbox | It is a *view* of the URL, not a copy of it. Ticking it writes `?agentId=<my id>` |
 | `hasActiveFilters`, `openCount`, `overdueCount` *(derived)* | derived | Computed during render | The "Clear filters" button, the summary line | They follow from `filters` / `items`. Storing them would mean keeping them in sync by hand |
 | Page of tickets (`settled`, `reloadKey`) | server data | `useTickets` (`useState`) | `TicketListPage` (and `CustomerDetailPage`) | A copy of `GET /tickets`, tagged with the request it answered. `state` (loading / error / success) is derived from it |
 
@@ -51,7 +53,6 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 |---|---|---|---|---|
 | `ticketId` | URL (route param) | The address (`useParams`) | `TicketLayoutPage` | The route decides which ticket is open |
 | The ticket (`settled`, `reloadKey`) | server data | `TicketLayoutPage` (`useState`) | Header, `TicketQuickChange`, `TicketOverviewPage`, `TicketEditPage` (through `<Outlet context>`) | The header and both tabs need the same ticket, so the layout fetches it once and hands it down |
-| `notice`, `lastPathname` | local UI | `TicketLayoutPage` (`useState`) | The notice `<p>` | A one-time message from a redirect. `lastPathname` is how the layout notices that the tab changed |
 | `pending` (the pick not yet confirmed) | local UI | `TicketQuickChange` (`useState`) | The two selects | Only exists during a PATCH. See "Duplicates removed" |
 | `selection`, `isSaving` *(derived)* | derived | `TicketQuickChange` | The two selects, the fieldset | `pending ?? the ticket's own values`, and `pending !== undefined` |
 | `error` | local UI | `TicketQuickChange` (`useState`) | The error `<p>` | Only this component's PATCH can fail this way |
@@ -83,6 +84,7 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 | `customerId` | URL (route param) | The address (`useParams`) | `CustomerDetailPage` | The route decides which customer is open |
 | `page` (their tickets) | local UI | `CustomerTickets` (`useState`) | Its own `Pagination` | A small embedded list. It is **not** in the URL, because that URL already means "this customer" and a second page number would be easy to lose. A deliberate trade-off |
 | Ticket stats (`state`, `reloadKey`) | server data | `DashboardPage` (`useState`) | The stat cards | A copy of `GET /tickets/stats` |
+| My open tickets (`settled`, `reloadKey`) | server data | `useTickets` inside `MyOpenTickets` | `MyOpenTickets` | A copy of `GET /tickets?agentId=<me>&status=open`. The id comes from the auth context, the data stays with the component that shows it |
 | `statusCards`, `priorityCards` *(derived)* | derived | `useMemo` over `stats` | The `StatCard` lists | Rebuilt only when `stats` changes |
 | `page`, `current`, `totalPages` *(derived)* | derived | `Pagination` (props + arithmetic) | `Pagination` | The component keeps no state. The page comes from its parent |
 
@@ -106,7 +108,6 @@ A row marked *(derived)* is listed on purpose: it is a value that looks like sta
 - **`searchText` vs `filters.q` (URL).** The first is what the user is typing; the second is what was committed after the pause. They are *supposed* to differ for 400 ms. The `lastWrittenQ` ref and the sync effect are the price of that.
 - **Form `values` vs the saved ticket.** A draft is meant to diverge from the saved copy until the user presses Save.
 - **`DevPanel` flags vs `localStorage`.** The request layer and the forms read `localStorage` directly (no React there); the state exists so the checkboxes redraw. Dev-only code.
-- **`TicketLayoutPage.notice` vs `location.state`.** The router state is wiped from the history on purpose, so the message needs a place to live while it is shown.
 - **`AuthState` vs the stored token.** One says "who", the other is the credential. `AuthProvider` starts in `checking` precisely because they can disagree (an expired token).
 - **`filters`, `openCount`, `overdueCount`, `statusCards`, the client form errors.** Already derived, not stored.
 
@@ -134,7 +135,7 @@ Ask the questions **in this order** and stop at the first "yes". Moving down mea
 4. **Should it survive a reload, be linkable, or work with Back/Forward?** → Put it in the **URL** (path param or query string).
    *Here: the ticket filters and page, `ticketId`.*
 5. **Does it need to reach many components far apart, change rarely, and would props through every layer be noise?** → **Context**.
-   *Here: who is signed in. (Step 22 adds the theme and toasts.)*
+   *Here: who is signed in, the theme, the toasts. See section 5 for what was kept out.*
 6. **Does it describe data the server owns, which others can change and which can go stale?** → **Server-state cache** (Step 23 builds one by hand, Step 24 uses TanStack Query). Not a plain `useState` in each component.
    *Here: tickets, customers, agents, comments, stats.*
 
@@ -142,3 +143,20 @@ Ask the questions **in this order** and stop at the first "yes". Moving down mea
 
 - If two places hold the same fact, delete one and derive it from the other, **unless** they are really two facts (a draft and a saved value).
 - Store the smallest thing that is true: an **id** instead of an object, `pending` instead of a copy of the whole record.
+
+---
+
+## 5. Why not Context? (what Step 22 kept out on purpose)
+
+Context is for state that is read **far apart**, changes **rarely**, and is **not** data the server owns. After Step 22 it holds exactly three things: auth, theme, toasts. Everything below was considered and left out.
+
+| Candidate | Lives in | Why *not* Context |
+|---|---|---|
+| **Ticket filters** (`status`, `priority`, `agentId`, `q`, `page`…) | The **URL** | They must survive a reload, be linkable and work with Back/Forward. Context would lose all three, and would need syncing with the address bar. Only `TicketListPage` and `useTickets` read them. The "Assigned to me" checkbox and the dashboard's "View all" link prove it: both just write a URL |
+| **Form values** (`TicketForm`, `CommentForm`, `LoginPage`…) | **Local** `useState` in each form | They change on every keystroke. In a context, every consumer would re-render on every keystroke, and nobody outside the form needs a half-typed draft |
+| **Tickets, customers, agents, comments, stats** | **Server state** (a copy per hook today; the cache in Steps 23–24) | The server owns them, they go stale, and they need loading and error states, refetching and invalidation. A context would hold a copy with none of that, and every change would re-render every consumer |
+| **Bulk selection** (`selectedIds`) | `TicketListPage`, **lifted** | Three siblings share it, all inside one page. A lift is enough; a context would make the dependency invisible |
+| **Search text, `pending`, `isArmed`, `touched`** | **Local** | One component reads each |
+| **"My open tickets"** | `useTickets` in the card | Only the dashboard card reads it. It uses the user's *id* from the auth context, but the tickets are server data |
+
+**A smell to watch for:** one big `AppContext` holding "everything shared". Every consumer re-renders when *any* part of it changes. Separate small contexts (auth, theme, toasts) each change for their own reason, and each memoises its value.

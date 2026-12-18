@@ -5,11 +5,11 @@ export type AsyncState<T> =
   | { status: 'error'; message: string }
   | { status: 'success'; data: T }
 
-// Day 6 – discriminated union: the whole life of ONE form submission. `status` is the tag, so only the `error` member
+// Day 6 – discriminated union: the life of ONE form submission. Success is not a state: it is announced by a toast (Day 29),
+// and the form goes straight back to `idle`. `status` is the tag, so only the `error` member
 // has a `message`, and TypeScript refuses to read it anywhere else. (AsyncState above is about loading data;
 // this one is about sending it.)
 export type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
-  | { status: 'success' }
   | { status: 'error'; message: string }

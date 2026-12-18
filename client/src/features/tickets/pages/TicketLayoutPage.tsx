@@ -13,7 +13,7 @@ import { TicketQuickChange } from '../components/TicketQuickChange'
 import type { TicketOutletContext } from '../hooks/useTicketOutlet'
 import { ticketsApi } from '../api/ticketsApi'
 import type { TicketView } from '../types'
-import { parseTicketId, readNotice } from '../utils/ticketUtils'
+import { parseTicketId } from '../utils/ticketUtils'
 import styles from './TicketLayoutPage.module.css'
 
 // Day 25 – async states: the same loading | error | success, plus "not-found" for a 404 (a missing ticket is not a failure)
@@ -37,17 +37,6 @@ export default function TicketLayoutPage() {
 
   const navigate = useNavigate()
   const location = useLocation()
-
-  // Day 20 – router state: the new-ticket and edit pages send `{ notice }` with their redirect. useState keeps the message
-  // while the user stays on this page; the effect below then wipes it from the history entry, so a reload doesn't show it again
-  const [notice, setNotice] = useState(() => readNotice(location.state))
-  // Day 18 – adjusting state while rendering: this layout stays mounted when the URL changes (overview → edit → overview),
-  // so a message is re-read whenever the path changes: the one that arrives with a redirect shows, and any other page clears it
-  const [lastPathname, setLastPathname] = useState(location.pathname)
-  if (lastPathname !== location.pathname) {
-    setLastPathname(location.pathname)
-    setNotice(readNotice(location.state))
-  }
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined)
   const [reloadKey, setReloadKey] = useState(0)
@@ -75,12 +64,6 @@ export default function TicketLayoutPage() {
 
     return () => controller.abort()
   }, [id, requestKey])
-
-  // Day 17 – effect: a one-time message must really be one-time. Browsers keep history state across reloads,
-  // so replace the entry with one that has no state (replace: Back doesn't return to the "created" entry)
-  useEffect(() => {
-    if (readNotice(location.state) !== undefined) navigate(location.pathname, { replace: true, state: null })
-  }, [location.state, location.pathname, navigate])
 
   // Day 18 – common mistake: calling setState('loading') inside the effect costs an extra render, so "loading" is derived.
   // If the stored result answers an older request (another ticket, or before "Try again"), we are still waiting
@@ -125,13 +108,6 @@ export default function TicketLayoutPage() {
           </Button>
         }
       />
-
-      {/* Day 12 – conditional rendering; role="status" makes screen readers announce the message politely */}
-      {notice && (
-        <p role="status" className={styles.notice}>
-          {notice}
-        </p>
-      )}
 
       <div className={styles.badges}>
         <StatusBadge status={ticket.status} />

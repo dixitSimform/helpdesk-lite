@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { getErrorMessage, isApiError } from '../../../api/errors'
 import { Button, Field } from '../../../shared/components'
 import type { SubmitState } from '../../../shared/types'
 import { getFieldIds } from '../../../shared/utils/fieldIds'
 import { hasErrors } from '../../../shared/utils/validation'
+import { useToast } from '../../ui'
 import { commentsApi } from '../api/commentsApi'
 import type { Comment } from '../types'
 import { COMMENT_MAX_LENGTH, validateComment } from '../utils/validateComment'
 import type { CommentFormValues } from '../utils/validateComment'
 import styles from './CommentForm.module.css'
-
-// How long "Comment added" stays on screen before the form goes back to idle
-const SUCCESS_MESSAGE_MS = 2000
 
 const EMPTY_VALUES: CommentFormValues = { body: '', internal: false }
 const BODY_ID = 'comment-body'
@@ -24,12 +22,14 @@ interface CommentFormProps {
   onCreated: (comment: Comment) => void
 }
 
-// Day 27 – submission flow: idle → submitting → success | error, with every state shown to the user
+// Day 27 – submission flow: idle → submitting → (toast and idle again | error), with every state shown to the user
 export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
   const [values, setValues] = useState<CommentFormValues>(EMPTY_VALUES)
   const [touched, setTouched] = useState(false)
   // Day 27 – ONE state value says where the submission is. No separate isSaving / error / saved flags that could disagree
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' })
+  // Day 29 – Context consumer: the success message is a toast, so the form no longer owns a timer for it
+  const { showToast } = useToast()
   // Day 15 – useRef: a handle on the textarea so an invalid submit can move the cursor there
   const bodyRef = useRef<HTMLTextAreaElement>(null)
 
@@ -39,14 +39,6 @@ export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
   const isOverLimit = length > COMMENT_MAX_LENGTH
   const bodyError = touched ? errors.body : undefined
   const isSubmitting = submitState.status === 'submitting'
-
-  // Day 17 – cleanup: the "Comment added" message goes away after 2 s. If the user leaves first (or sends another
-  // comment, which changes the status), the cleanup cancels the timer, so it never touches a state that is gone
-  useEffect(() => {
-    if (submitState.status !== 'success') return
-    const timer = setTimeout(() => setSubmitState({ status: 'idle' }), SUCCESS_MESSAGE_MS)
-    return () => clearTimeout(timer)
-  }, [submitState.status])
 
   function handleBodyChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const { value } = event.target
@@ -80,7 +72,9 @@ export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
       onCreated(comment)
       setValues(EMPTY_VALUES)
       setTouched(false)
-      setSubmitState({ status: 'success' })
+      // Day 25 – success feedback: the toast says "added" (and disappears by itself), so the form is simply ready again
+      showToast('Comment added')
+      setSubmitState({ status: 'idle' })
     } catch (err) {
       // Day 27 – error: `values` is left alone, so the user keeps their text and can retry
       setSubmitState({ status: 'error', message: describeError(err) })
@@ -140,13 +134,8 @@ export function CommentForm({ ticketId, onCreated }: CommentFormProps) {
         <span className={styles.hint}>Ctrl+Enter (⌘+Enter) to send</span>
       </div>
 
-      {/* Day 27 – each state gets its own message. `idle` and `submitting` show none: the button already says "Posting…".
-          Live regions (role) make a screen reader announce the result without moving the focus */}
-      {submitState.status === 'success' && (
-        <p role="status" className={styles.success}>
-          Comment added
-        </p>
-      )}
+      {/* Day 27 – each state gets its own message. `idle` and `submitting` show none: the button already says "Posting…",
+          and success is announced by the toast. role="alert" makes a screen reader announce an error without moving the focus */}
       {submitState.status === 'error' && (
         <div role="alert" className={styles.error}>
           <span>{submitState.message}</span>
