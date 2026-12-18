@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { setUnauthorizedHandler } from '../../api/client'
 import { queryCache } from '../../api/queryCache'
+import { useUiStore } from '../../stores/uiStore'
 import { setToken, clearToken, getToken } from '../../api/tokenStorage'
 import { authApi } from './api/authApi'
 import type { AuthUser, RegisterRequest } from './types'
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Day 30 – an expired session ends like a logout, so the cached data goes too (see logout below)
       queryCache.clear()
       queryClient.clear()
+      useUiStore.getState().clearRecentlyViewed()
       setState({ status: 'signedOut', reason: 'expired' })
     })
     // Day 17 – cleanup: unregister when the provider unmounts
@@ -85,6 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryCache.clear()
     // Day 31 – the same rule for TanStack Query: clear() drops every query and mutation, so the next user starts with an empty cache
     queryClient.clear()
+    // Day 31 – the store is not React state: this function is not a component, so it reads the store with getState(). "Recently
+    // viewed" is about one person's work, so it goes with the session. compactView stays: it is a preference of this browser
+    useUiStore.getState().clearRecentlyViewed()
     setState({ status: 'signedOut' })
   }, [queryClient])
 

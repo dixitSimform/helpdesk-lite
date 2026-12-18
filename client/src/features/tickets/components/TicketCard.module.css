@@ -57,3 +57,9 @@
   color: var(--color-text-muted);
   font-size: 0.875rem;
 }
+
+/* Compact view: less padding and gap. The details line is left out in the component, not hidden here */
+.compact {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}

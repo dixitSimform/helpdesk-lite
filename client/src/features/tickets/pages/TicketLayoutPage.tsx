@@ -1,9 +1,11 @@
+import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { getErrorMessage, isApiError } from '../../../api/errors'
 import { Button, ErrorState, PageHeader, Spinner } from '../../../shared/components'
 import { RequireRole } from '../../auth'
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle'
 import { formatDate, formatRelative } from '../../../shared/utils/format'
+import { useUiStore } from '../../../stores/uiStore'
 import { DeleteTicketButton } from '../components/DeleteTicketButton'
 import { PriorityBadge } from '../components/PriorityBadge'
 import { StatusBadge } from '../components/StatusBadge'
@@ -30,6 +32,15 @@ export default function TicketLayoutPage() {
 
   // Day 15 – the title is a side effect, so it lives in a hook with cleanup. It must run before any early return below
   useDocumentTitle(query.data?.subject)
+
+  // Day 31 – selector: the action function never changes, so this component does not re-render when the list itself changes
+  const addRecentlyViewed = useUiStore((state) => state.addRecentlyViewed)
+  // Day 17 – effect: opening a ticket is a side effect (it writes to the store, which writes to localStorage), so it does not
+  // belong in render. It waits for the ticket to load, so an id that does not exist (404) is never remembered
+  const loadedId = query.data?.id
+  useEffect(() => {
+    if (loadedId !== undefined) addRecentlyViewed(loadedId)
+  }, [loadedId, addRecentlyViewed])
 
   // Day 20 – the status code tells "this ticket doesn't exist" (404) apart from "something broke" (network, 500…).
   // Day 31 – a 404 is not retried (see queryClient.ts), so "not found" appears at once

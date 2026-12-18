@@ -1,5 +1,5 @@
 import { env } from '../config/env'
-import { getSimulateErrors } from '../config/devFlags'
+import { useUiStore } from '../stores/uiStore'
 import { ApiError } from './errors'
 import type { ApiErrorBody } from './types'
 import { clearToken, getToken } from './tokenStorage'
@@ -72,8 +72,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (token) headers.Authorization = `Bearer ${token}`
   }
 
-  // Dev helper from Step 3: asks the server to answer with a 500 on purpose
-  if (getSimulateErrors()) headers['X-Simulate-Error'] = 'true'
+  // Dev helper from Step 3: asks the server to answer with a 500 on purpose.
+  // Day 31 – Zustand outside React: request() is a plain function, so it cannot call a hook or useContext. getState() reads the
+  // store's current value from anywhere, with no component and no subscription
+  if (useUiStore.getState().simulateErrors) headers['X-Simulate-Error'] = 'true'
 
   // Day 23 – fetch: it only rejects when the network fails (a TypeError); a 404 or 500 still resolves
   const res = await fetch(buildUrl(path, params), {

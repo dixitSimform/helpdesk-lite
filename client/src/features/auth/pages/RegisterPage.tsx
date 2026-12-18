@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
 import { getErrorMessage, isApiError } from '../../../api/errors'
-import { getSkipClientValidation } from '../../../config/devFlags'
+import { selectSkipClientValidation, useUiStore } from '../../../stores/uiStore'
 import { Button, Card, Field, PageHeader, Spinner } from '../../../shared/components'
 import { getFieldIds } from '../../../shared/utils/fieldIds'
 import { firstInvalidField, splitServerErrors } from '../../../shared/utils/validation'
@@ -20,6 +20,8 @@ const FIELD_ORDER: readonly FieldName[] = ['name', 'email', 'password']
 // Day 19 – routing: public route, rendered outside AppLayout so there's no navigation
 export default function RegisterPage() {
   const { state, register } = useAuth()
+  // Day 31 – selector: read only this flag. Hooks run before the early return below
+  const skipClientValidation = useUiStore(selectSkipClientValidation)
 
   // Day 11 – one state object for the whole form, updated by field name
   const [values, setValues] = useState<RegisterValues>({ name: '', email: '', password: '' })
@@ -43,7 +45,7 @@ export default function RegisterPage() {
   // Day 7 – derived state: the client's errors are worked out from `values` on every render, never stored
   // Dev only: "Skip client validation" turns them off so the server's 400 messages can be seen
   function getClientErrors(current: RegisterValues): FieldErrors<RegisterValues> {
-    return getSkipClientValidation() ? {} : validateRegister(current)
+    return skipClientValidation ? {} : validateRegister(current)
   }
   const clientErrors = getClientErrors(values)
 

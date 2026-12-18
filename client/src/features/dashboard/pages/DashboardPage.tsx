@@ -5,6 +5,7 @@ import { Card, ErrorState, PageHeader, Spinner } from '../../../shared/component
 import { useAuth } from '../../auth'
 import { useTicketStats } from '../../tickets'
 import { MyOpenTickets } from '../components/MyOpenTickets'
+import { RecentlyViewed } from '../components/RecentlyViewed'
 import { StatCard } from '../components/StatCard'
 import styles from './DashboardPage.module.css'
 
@@ -47,6 +48,12 @@ export default function DashboardPage() {
           </Card>
         </div>
       )}
+
+      <div className={styles.mine}>
+        <Card title="Recently viewed">
+          <RecentlyViewed />
+        </Card>
+      </div>
 
       {isPending && <Spinner label="Loading dashboard…" />}
 

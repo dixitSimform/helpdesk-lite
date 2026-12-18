@@ -162,7 +162,7 @@ The client keeps its own TypeScript types for these shapes in `client/src/featur
 | `/tickets/:ticketId/edit` | | → Edit form (PUT) |
 | `/customers` | signed in | List, plus an add-customer form with an async email check |
 | `/customers/:customerId` | signed in | Customer and their tickets |
-| `/settings` | signed in | Profile, theme, compact view, dev switches |
+| `/settings` | signed in | Profile, theme, compact ticket cards |
 | `*` | | 404 |
 
 ## 7. Folder structure
@@ -188,7 +188,7 @@ helpdesk-lite/
       ├─ main.tsx
       ├─ app/          App.tsx · routes.tsx · providers.tsx · queryClient.ts
       ├─ api/          client.ts (request<T>, token, 401 handling) · errors.ts (ApiError) · types.ts
-      ├─ config/       env.ts · constants.ts · devFlags.ts
+      ├─ config/       env.ts · constants.ts
       ├─ features/
       │  ├─ auth/      AuthContext.tsx · RequireAuth.tsx · RequireRole.tsx · api/ · pages/ (Login, Register)
       │  ├─ tickets/   api/ · components/ · hooks/ · pages/ · utils/ · types.ts · index.ts
@@ -226,9 +226,9 @@ helpdesk-lite/
 
 | Day | Topic · sub-points | Step(s) | Where in the code |
 |---|---|---|---|
-| 1 | Core JS: variables & scope, primitive vs reference, arrays, objects, destructuring, spread/rest, operators, conditionals | 8, 18 | `ticketUtils.ts` (`switch` on status, block scope), copying a ticket with spread before a PATCH, destructured props and API data |
+| 1 | Core JS: variables & scope, primitive vs reference, arrays, objects, destructuring, spread/rest, operators, conditionals | 8, 18 | `ticketUtils.ts` (`switch` on status, `isOverdue` compares Dates by milliseconds), `withStatus()` copies a ticket with spread (used by the optimistic update in `usePatchTicket`), `ToastContext.tsx` (new array, never `push`), destructured props and API data |
 | 2 | Functions, arrow functions, callbacks, higher-order functions, `map`/`filter`/`find`/`reduce`, `?.`, `??` | 8, 13 | `countByStatus` (reduce), `makeTicketFilter` (HOF), `ticket.agent?.name ?? 'Unassigned'` |
-| 3 | Promises, async/await, try/catch, async flow, success/failure | 9, 12, 15 | `request<T>()`, restoring the session with `/auth/me`, `Promise.all` for comments and agents |
+| 3 | Promises, async/await, try/catch, async flow, success/failure | 9, 12, 15 | `request<T>()` in `api/client.ts`, restoring the session with `authApi.me()` in `AuthContext.tsx`, `Promise.all` in `usePatchTicket` (`ticketMutations.ts`), `Promise.allSettled` for the bulk change in `TicketListPage.tsx`, `try/catch` around `localStorage` in `tokenStorage.ts` and `ThemeContext.tsx` |
 | 4 | import/export, named vs default, module boundaries, npm | 1, 8, 10 | Workspace scripts, `features/tickets/index.ts`, dependencies vs devDependencies |
 | 5 | Type annotations, primitives, arrays, objects, interfaces, type aliases, optional properties | 8 | `client/src/features/*/types.ts` |
 | 6 | Union, intersection, function types, narrowing, any vs unknown | 8, 9, 12, 17, 19 | `TicketWithRelations`, the `AuthState` union, `Validator<T>`, `isApiError`, `SubmitState`, `getErrorMessage(err: unknown)` |
@@ -240,10 +240,10 @@ helpdesk-lite/
 | 12 | Derived values, conditional rendering | 13, 18 | `isOverdue`, counts, early returns, admin-only Delete |
 | 13 | `map` rendering, keys, controlled inputs | 12, 13, 14, 16 | `ticket.id` as the key, login fields, search box |
 | 14 | Form submission, form state, input events | 12, 16 | `LoginPage` and `TicketForm` `onSubmit`, `onChange`, `onBlur` |
-| 15 | Complex `useState`, `useEffect`, `useRef`, `useMemo` | 13, 14, 15, 17 | Fetch effects, focusing the first invalid field, dashboard grouping |
-| 16 | `useCallback`, custom hooks, Rules of Hooks | 12, 14, 20 | `useAuth`, `useTickets`, `useDebounce`, `useEmailAvailability` |
-| 17 | Side effects, dependency arrays, cleanup | 13, 14, 20, 23 | `AbortController`, `clearTimeout`, focus listener |
-| 18 | Loading/error behaviour, common `useEffect` mistakes | 13, 14 | Race conditions, object dependencies, derived state in effects |
+| 15 | Complex `useState`, `useEffect`, `useRef`, `useMemo` | 13, 14, 15, 17 | `useEffect` in `useCachedQuery.ts`, `useEmailAvailability.ts` and `TicketLayoutPage.tsx` (records the ticket as recently viewed); `useRef` field refs that focus the first invalid field in `TicketForm.tsx`; `useMemo` for `statusCards` in `DashboardPage.tsx` and `filters` in `TicketListPage.tsx`; lazy initial state in `AuthContext.tsx` |
+| 16 | `useCallback`, custom hooks, Rules of Hooks | 12, 14, 20 | `useAuth` (`AuthContext.tsx`, with `useCallback` on `logout`), `useTicketsQuery` (`ticketQueries.ts`), `useCachedQuery`, `useDebounce`, `useEmailAvailability` |
+| 17 | Side effects, dependency arrays, cleanup | 13, 14, 20, 23 | `AbortController` in `useEmailAvailability.ts`, `useCustomer.ts` and `useCachedQuery.ts`; `clearTimeout` in `useDebounce.ts` and `ToastItem.tsx`; the window `focus` listener in `useCachedQuery.ts` |
+| 18 | Loading/error behaviour, common `useEffect` mistakes | 13, 14 | An answer tagged with the request it belongs to (`settled` in `useEmailAvailability.ts` and `useCustomer.ts`), the effect dependencies in `TicketListPage.tsx`, the object-in-a-key note in `useTicketsQuery` (`ticketQueries.ts`) |
 | 19 | Client-side routing, route params, nested routes | 11, 12, 15 | `RequireAuth` layout route, `/tickets/:ticketId` with `<Outlet>` |
 | 20 | Navigation, query params, 404 | 11, 12, 14, 15, 16 | Redirect back after login, `useSearchParams`, `NotFoundPage`, `TicketNotFound` |
 | 21 | Component organization, feature folders, shared, utils, constants/config, separating UI and logic | 1, 11, all | Client feature folders, mirrored by Nest modules on the server |
@@ -253,10 +253,12 @@ helpdesk-lite/
 | ✦ 25 | Loading, success, API errors, empty states, retry/refetch, disabled actions | **13**, 16, 18 | `Spinner`, `ErrorState onRetry`, `EmptyState`, toasts, `disabled={isSubmitting}` |
 | ✦ 26 | Form state, client-side validation, field errors, form errors | **17** | `validateTicket()`, `touched`, server `fieldErrors` merged into the form |
 | ✦ 27 | Submission flow, basic async validation | **19, 20** | `SubmitState` union, `useEmailAvailability` (debounced and abortable) + 409 |
-| ✦ 28 | Local, derived, lifted, shared state, ownership, no duplicated state | **21** | `docs/STATE-MAP.md`, bulk selection lifted to `TicketsPage` |
+| ✦ 28 | Local, derived, lifted, shared state, ownership, no duplicated state | **21** | `docs/STATE-MAP.md`, bulk selection (`selectedIds`) lifted to `TicketListPage.tsx` |
 | ✦ 29 | Context API, provider/consumer, shared state patterns, when Context is appropriate | 12, **22** | `AuthContext` (introduced in Step 12, reviewed in Step 22), `ThemeContext`, `ToastContext` |
-| ✦ 30 | Server vs client state, fetching, caching, stale data, refetching, mutations, optimistic updates | **23**, 24 | A hand-made `queryCache` + `useCachedQuery`, then TanStack Query; optimistic status change |
-| ✦ 31 | Redux/Zustand awareness, TanStack Query fundamentals, choosing an approach | **24, 25** | TanStack Query refactor, `uiStore.ts`, `docs/STATE-DECISIONS.md` |
+| ✦ 30 | Server vs client state, fetching, caching, stale data, refetching, mutations, optimistic updates | **23**, 24 | A hand-made `api/queryCache.ts` + `shared/hooks/useCachedQuery.ts` (agents, customers), then TanStack Query for tickets; optimistic status change in `usePatchTicket` (`ticketMutations.ts`) |
+| ✦ 31 | Redux/Zustand awareness, TanStack Query fundamentals, choosing an approach | **24, 25** | TanStack Query: `app/queryClient.ts`, `ticketKeys.ts`, `ticketQueries.ts`, `ticketMutations.ts`. Zustand: `stores/uiStore.ts` (`useUiStore`, `selectSkipClientValidation`), read with selectors in `TicketCard`, `SettingsPage`, `DevPanel`, `RecentlyViewed`, and with `getState()` in `api/client.ts` `request()`. Redux awareness and the decisions: `docs/STATE-DECISIONS.md` |
+
+**Coverage verified:** 2026-12-18 (Step 25). Every file and function in the table above was checked against the current code. Corrections made in this pass: Day 3 (`Promise.all` now lives in `usePatchTicket`, bulk change uses `allSettled`), Day 15 and 16 (the hand-written `useTickets` was replaced by `useTicketsQuery`), Day 18, Day 28 (`TicketsPage` is `TicketListPage`), Days 30 and 31. The Settings screen now has the compact-view toggle, and the dev flags moved from `config/devFlags.ts` into `stores/uiStore.ts`.
 
 **Backend concepts (not on the tracker, learnt along the way):** Nest modules, controllers, services and dependency injection · DTOs and validation pipes · exception filters · guards and custom decorators · Prisma schema, migrations and seeding · JWT and password hashing · CORS · Swagger/OpenAPI.
 

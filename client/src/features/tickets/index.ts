@@ -25,7 +25,7 @@ export {
 } from './utils/ticketUtils'
 export { ticketsApi } from './api/ticketsApi'
 export { toTicketView } from './api/mappers'
-export { useTicketsQuery, useTicketStats } from './hooks/ticketQueries'
+export { useTicketQuery, useTicketsQuery, useTicketStats } from './hooks/ticketQueries'
 export { PriorityBadge } from './components/PriorityBadge'
 export { StatusBadge } from './components/StatusBadge'
 export { TicketCard } from './components/TicketCard'

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, FormEvent } from 'react'
 import { getErrorMessage, isApiError } from '../../../api/errors'
-import { getSkipClientValidation } from '../../../config/devFlags'
+import { selectSkipClientValidation, useUiStore } from '../../../stores/uiStore'
 import {
   CATEGORY_LABELS,
   PRIORITY_LABELS,
@@ -55,11 +55,13 @@ export function TicketForm({ initialValues, onSubmit, submitLabel }: TicketFormP
   // Day 15 – useRef: keeps a DOM element per field between renders, without causing a re-render, so we can call .focus()
   const fieldRefs = useRef<Partial<Record<FieldName, FieldElement | null>>>({})
   const { state: options, reload } = useTicketFormOptions()
+  // Day 31 – selector: the form re-renders when this one flag changes, not when the store's other values do
+  const skipClientValidation = useUiStore(selectSkipClientValidation)
 
   // Day 7 – derived state: nothing stores the client errors, so they can never be out of date with `values`
   // Dev only: "Skip client validation" turns the client's checks off so the server's own 400 can be seen
   function getClientErrors(current: TicketFormValues): FieldErrors<TicketFormValues> {
-    return getSkipClientValidation() ? {} : validateTicket(current)
+    return skipClientValidation ? {} : validateTicket(current)
   }
   const clientErrors = getClientErrors(values)
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Badge } from '../../../shared/components'
 import { formatRelative } from '../../../shared/utils/format'
+import { useUiStore } from '../../../stores/uiStore'
 import type { TicketView } from '../types'
 import { PriorityBadge } from './PriorityBadge'
 import { StatusBadge } from './StatusBadge'
@@ -17,8 +18,14 @@ interface TicketCardProps {
 
 // Day 10 – composition: a card made of smaller pieces (Link, StatusBadge, PriorityBadge, Badge)
 export function TicketCard({ ticket, selected = false, onToggle }: TicketCardProps) {
+  // Day 31 – selector: `(state) => state.compactView` subscribes this card to ONE value. Toggling a dev flag or viewing a ticket
+  // changes other parts of the store, and the selector makes React skip re-rendering every card for it. Day 29 – no prop
+  // drilling and no provider: the card asks the store directly
+  const compactView = useUiStore((state) => state.compactView)
+  const cardClass = selected ? styles.cardSelected : styles.card
+
   return (
-    <article className={selected ? styles.cardSelected : styles.card}>
+    <article className={compactView ? `${cardClass} ${styles.compact}` : cardClass}>
       <div className={styles.top}>
         {/* Day 13 – controlled checkbox: `checked` comes from the parent, the change goes back up through onToggle.
             Day 9 – accessibility: a real <label htmlFor>, visually hidden, names the checkbox for a screen reader */}
@@ -47,11 +54,14 @@ export function TicketCard({ ticket, selected = false, onToggle }: TicketCardPro
         {/* Day 12 – conditional rendering with &&: the badge only exists for overdue tickets */}
         {ticket.isOverdue && <Badge tone="danger">Overdue</Badge>}
       </div>
-      <p className={styles.meta}>
-        {/* agentName and isOverdue were worked out once in toTicketView, so the card does no logic of its own */}
-        <span>Agent: {ticket.agentName}</span>
-        <span>Created {formatRelative(ticket.createdAt)}</span>
-      </p>
+      {/* Day 12 – conditional rendering: the compact view leaves the details line out */}
+      {!compactView && (
+        <p className={styles.meta}>
+          {/* agentName and isOverdue were worked out once in toTicketView, so the card does no logic of its own */}
+          <span>Agent: {ticket.agentName}</span>
+          <span>Created {formatRelative(ticket.createdAt)}</span>
+        </p>
+      )}
     </article>
   )
 }
